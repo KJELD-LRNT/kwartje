@@ -14,11 +14,11 @@ use tower_sessions::Session;
 
 use super::clients::{self, ClientOption};
 use super::companies::{CurrentCompany, VAT_CHOICES};
-use super::projects::{self, ProjectOption};
+use super::projects;
 use crate::tariff::periods_overlap;
 use crate::web::error::redirect;
 use crate::web::filters;
-use crate::web::form::{self, checked, opt_id, Errors};
+use crate::web::form::{self, opt_id, Errors};
 use crate::web::layout::{AuthUser, Layout, Page};
 use crate::web::{flash, AppError, AppResult, AppState};
 use crate::{audit, db, format};
@@ -85,7 +85,7 @@ impl TariffRow {
 
     pub fn level_label(&self) -> String {
         match (&self.client_name, &self.project_name) {
-            (Some(c), Some(p)) => format!("{c} — {p}"),
+            (Some(c), Some(p)) => format!("{c} — project {p} (wordt niet meer gebruikt)"),
             (Some(c), None) => c.clone(),
             _ => "Hele bedrijf".into(),
         }
@@ -191,6 +191,7 @@ pub async fn hour_options(pool: &SqlitePool, company_id: i64) -> AppResult<Vec<T
            LEFT JOIN clients c ON c.id = t.client_id
            LEFT JOIN projects p ON p.id = t.project_id
            WHERE t.company_id = ? AND t.unit = 'hour' AND t.archived_at IS NULL
+             AND t.project_id IS NULL
              AND (t.valid_to IS NULL OR t.valid_to >= ?)
              AND NOT EXISTS (SELECT 1 FROM tariffs n WHERE n.lineage_id = t.lineage_id
                              AND n.valid_from > t.valid_from AND n.valid_from <= ?)
@@ -480,10 +481,26 @@ pub async fn new_price(
     from: time::Date,
     by: i64,
 ) -> AppResult<i64> {
+    let mut tx = pool.begin().await?;
+    let new_id = new_price_in(&mut tx, company_id, id, price_cents, None, from, by).await?;
+    tx.commit().await?;
+    Ok(new_id)
+}
+
+/// [`new_price`] inside the caller's transaction; `vat_bp` `None` keeps the
+/// old VAT rate.
+async fn new_price_in(
+    tx: &mut SqliteConnection,
+    company_id: i64,
+    id: i64,
+    price_cents: i64,
+    vat_bp: Option<i64>,
+    from: time::Date,
+    by: i64,
+) -> AppResult<i64> {
     let now = db::now();
     let from_s = format::iso_date(from);
-    let mut tx = pool.begin().await?;
-    let old = get(&mut tx, company_id, id).await?;
+    let old = get(&mut *tx, company_id, id).await?;
     if old.archived_at.is_some() {
         return Err(AppError::BadRequest("Dit tarief is gearchiveerd.".into()));
     }
@@ -521,8 +538,8 @@ pub async fn new_price(
     )
     .execute(&mut *tx)
     .await?;
-    let ended = get(&mut tx, company_id, id).await?;
-    audit::record_update(&mut tx, Some(by), "tariffs", id, &old, &ended).await?;
+    let ended = get(&mut *tx, company_id, id).await?;
+    audit::record_update(&mut *tx, Some(by), "tariffs", id, &old, &ended).await?;
     let new_id = sqlx::query!(
         "INSERT INTO tariffs (company_id, lineage_id, name, unit, price_cents, vat_bp, client_id,
                               project_id, is_default, valid_from, valid_to, created_at, updated_at,
@@ -533,7 +550,7 @@ pub async fn new_price(
         old.name,
         old.unit,
         price_cents,
-        old.vat_bp,
+        vat_bp.unwrap_or(old.vat_bp),
         old.client_id,
         old.project_id,
         old.is_default,
@@ -546,10 +563,228 @@ pub async fn new_price(
     .execute(&mut *tx)
     .await?
     .last_insert_rowid();
-    let row = get(&mut tx, company_id, new_id).await?;
-    audit::record_insert(&mut tx, Some(by), "tariffs", new_id, &row).await?;
-    tx.commit().await?;
+    let row = get(&mut *tx, company_id, new_id).await?;
+    audit::record_insert(&mut *tx, Some(by), "tariffs", new_id, &row).await?;
     Ok(new_id)
+}
+
+// ---------- hourly rate of a client / the company ----------
+
+/// Start of a rate set for the first time: far enough back that hours
+/// written afterwards for earlier dates get it too.
+const ALWAYS_FROM: &str = "2000-01-01";
+
+/// The default hour tariff of a client (`Some`) or of the company (`None`):
+/// the version valid on `date`, else the first one starting after it.
+pub async fn default_hour(
+    conn: &mut SqliteConnection,
+    company_id: i64,
+    client_id: Option<i64>,
+    date: &str,
+) -> AppResult<Option<Tariff>> {
+    Ok(sqlx::query_as!(
+        Tariff,
+        r#"SELECT id AS "id!", company_id, lineage_id AS "lineage_id!", name, unit, price_cents,
+                  vat_bp, client_id, project_id, is_default AS "is_default: bool", valid_from,
+                  valid_to, archived_at, created_at, updated_at, created_by
+           FROM tariffs
+           WHERE company_id = ? AND client_id IS ? AND project_id IS NULL AND unit = 'hour'
+             AND is_default = 1 AND archived_at IS NULL
+             AND (valid_to IS NULL OR valid_to >= ?)
+           ORDER BY valid_from
+           LIMIT 1"#,
+        company_id,
+        client_id,
+        date
+    )
+    .fetch_optional(conn)
+    .await?)
+}
+
+/// Set (or with `price` `None` end) the hourly rate of a client (`Some`) or
+/// the default hourly rate of the company (`None`) from `from` on. A change
+/// becomes a new version from `from`, so earlier dates keep the old price;
+/// saved hours always keep their own snapshot. Audited.
+pub async fn set_hourly_rate(
+    pool: &SqlitePool,
+    company_id: i64,
+    client_id: Option<i64>,
+    price: Option<(i64, i64)>,
+    from: time::Date,
+    by: i64,
+) -> AppResult<()> {
+    let from_s = format::iso_date(from);
+    let mut tx = pool.begin().await?;
+    let name = match client_id {
+        Some(cid) => format!(
+            "Uurtarief {}",
+            clients::get(&mut tx, company_id, cid).await?.name
+        ),
+        None => "Standaard uurtarief".to_string(),
+    };
+    let cur = default_hour(&mut tx, company_id, client_id, &from_s).await?;
+    if let Some(c) = &cur {
+        let newer: i64 = sqlx::query_scalar!(
+            "SELECT COUNT(*) FROM tariffs WHERE lineage_id = ? AND valid_from > ?
+               AND archived_at IS NULL",
+            c.lineage_id,
+            c.valid_from
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        if newer > 0 {
+            return Err(AppError::BadRequest(format!(
+                "Er staat al een prijswijziging gepland voor {}. Pas die aan bij Tarieven.",
+                c.name
+            )));
+        }
+    }
+    let now = db::now();
+    match (cur, price) {
+        (None, None) => {}
+        (Some(c), Some((p, v))) if c.price_cents == p && c.vat_bp == v => {}
+        (Some(c), Some((p, v))) if from_s > c.valid_from => {
+            new_price_in(&mut tx, company_id, c.id, p, Some(v), from, by).await?;
+        }
+        (Some(c), Some((p, v))) => {
+            // The current version only starts on or after `from`: change it.
+            sqlx::query!(
+                "UPDATE tariffs SET price_cents = ?, vat_bp = ?, updated_at = ?
+                 WHERE id = ? AND company_id = ?",
+                p,
+                v,
+                now,
+                c.id,
+                company_id
+            )
+            .execute(&mut *tx)
+            .await?;
+            let new = get(&mut tx, company_id, c.id).await?;
+            audit::record_update(&mut tx, Some(by), "tariffs", c.id, &c, &new).await?;
+        }
+        (Some(c), None) if from_s > c.valid_from => {
+            let end = format::iso_date(from - Duration::days(1));
+            sqlx::query!(
+                "UPDATE tariffs SET valid_to = ?, updated_at = ? WHERE id = ? AND company_id = ?",
+                end,
+                now,
+                c.id,
+                company_id
+            )
+            .execute(&mut *tx)
+            .await?;
+            let new = get(&mut tx, company_id, c.id).await?;
+            audit::record_update(&mut tx, Some(by), "tariffs", c.id, &c, &new).await?;
+        }
+        (Some(c), None) => {
+            // Never in force before `from`: archive it.
+            sqlx::query!(
+                "UPDATE tariffs SET archived_at = ?, updated_at = ? WHERE id = ? AND company_id = ?",
+                now,
+                now,
+                c.id,
+                company_id
+            )
+            .execute(&mut *tx)
+            .await?;
+            audit::record_archive(&mut tx, Some(by), "tariffs", c.id, None, Some(&now)).await?;
+        }
+        (None, Some((p, v))) => {
+            // Start the day after an earlier rate at this level ended, if any.
+            let last_end: Option<String> = sqlx::query_scalar!(
+                "SELECT MAX(valid_to) FROM tariffs
+                 WHERE company_id = ? AND client_id IS ? AND project_id IS NULL
+                   AND unit = 'hour' AND is_default = 1 AND archived_at IS NULL",
+                company_id,
+                client_id
+            )
+            .fetch_one(&mut *tx)
+            .await?;
+            let valid_from = match last_end.as_deref().and_then(format::parse_iso_date) {
+                Some(end) => format::iso_date(end + Duration::days(1)),
+                None => ALWAYS_FROM.to_string(),
+            };
+            let id = sqlx::query!(
+                "INSERT INTO tariffs (company_id, name, unit, price_cents, vat_bp, client_id,
+                                      is_default, valid_from, created_at, updated_at, created_by)
+                 VALUES (?, ?, 'hour', ?, ?, ?, 1, ?, ?, ?, ?)",
+                company_id,
+                name,
+                p,
+                v,
+                client_id,
+                valid_from,
+                now,
+                now,
+                by
+            )
+            .execute(&mut *tx)
+            .await?
+            .last_insert_rowid();
+            let row = get(&mut tx, company_id, id).await?;
+            audit::record_insert(&mut tx, Some(by), "tariffs", id, &row).await?;
+        }
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Form fields for an hourly rate (client and company forms).
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct RateForm {
+    #[serde(default)]
+    pub rate: String,
+    #[serde(default)]
+    pub rate_vat_bp: String,
+    #[serde(default)]
+    pub rate_from: String,
+}
+
+impl RateForm {
+    /// Prefilled from the current rate (or empty), `from` = today.
+    pub fn from_current(t: Option<&Tariff>, default_vat_bp: i64) -> Self {
+        RateForm {
+            rate: t
+                .map(|t| format::decimal(t.price_cents))
+                .unwrap_or_default(),
+            rate_vat_bp: t.map_or(default_vat_bp, |t| t.vat_bp).to_string(),
+            rate_from: format::iso_date(format::today()),
+        }
+    }
+}
+
+/// Parsed rate: `(price, from)`; price `None` = no own rate. Errors go under
+/// `rate`, `rate_vat_bp` and `rate_from`.
+pub fn validate_rate(f: &RateForm, e: &mut Errors) -> (Option<(i64, i64)>, time::Date) {
+    let from = if f.rate_from.trim().is_empty() {
+        format::today()
+    } else {
+        format::parse_date(&f.rate_from).unwrap_or_else(|| {
+            e.insert("rate_from", "Vul een geldige datum in.".into());
+            format::today()
+        })
+    };
+    if f.rate.trim().is_empty() {
+        return (None, from);
+    }
+    let price = match format::parse_amount(&f.rate) {
+        Some(c) if c >= 0 => c,
+        _ => {
+            e.insert(
+                "rate",
+                "Vul een uurtarief in, bijvoorbeeld 95,00 (0 mag), of laat leeg.".into(),
+            );
+            0
+        }
+    };
+    let vat = match f.rate_vat_bp.trim().parse::<i64>() {
+        Ok(bp) if VAT_CHOICES.contains(&bp) => bp,
+        _ => {
+            e.insert("rate_vat_bp", "Kies een btw-tarief.".into());
+            0
+        }
+    };
+    (Some((price, vat)), from)
 }
 
 // ---------- form ----------
@@ -567,10 +802,6 @@ pub struct TariffForm {
     #[serde(default)]
     pub client_id: String,
     #[serde(default)]
-    pub project_id: String,
-    #[serde(default)]
-    pub is_default: Option<String>,
-    #[serde(default)]
     pub valid_from: String,
     #[serde(default)]
     pub valid_to: String,
@@ -584,15 +815,9 @@ impl TariffForm {
             price: format::decimal(t.price_cents),
             vat_bp: t.vat_bp.to_string(),
             client_id: t.client_id.map(|v| v.to_string()).unwrap_or_default(),
-            project_id: t.project_id.map(|v| v.to_string()).unwrap_or_default(),
-            is_default: t.is_default.then(|| "1".into()),
             valid_from: t.valid_from.clone(),
             valid_to: t.valid_to.clone().unwrap_or_default(),
         }
-    }
-
-    fn default_checked(&self) -> bool {
-        checked(&self.is_default)
     }
 }
 
@@ -601,7 +826,6 @@ pub fn validate_form(f: &TariffForm) -> Result<TariffData, Errors> {
     let mut d = TariffData {
         name: f.name.trim().to_string(),
         unit: f.unit.trim().to_string(),
-        is_default: checked(&f.is_default),
         ..Default::default()
     };
     if d.name.is_empty() {
@@ -625,12 +849,9 @@ pub fn validate_form(f: &TariffForm) -> Result<TariffData, Errors> {
             e.insert("vat_bp", "Kies een btw-tarief.".into());
         }
     }
-    match (opt_id(&f.client_id), opt_id(&f.project_id)) {
-        (Ok(c), Ok(p)) => {
-            d.client_id = c;
-            d.project_id = p;
-        }
-        _ => {
+    match opt_id(&f.client_id) {
+        Ok(c) => d.client_id = c,
+        Err(_) => {
             e.insert("client_id", "Ongeldige keuze.".into());
         }
     }
@@ -695,7 +916,6 @@ struct FormPage {
     f: TariffForm,
     errors: Errors,
     clients: Vec<ClientOption>,
-    projects: Vec<ProjectOption>,
     units: &'static [(&'static str, &'static str)],
     vat_choices: Vec<(String, String)>,
 }
@@ -711,7 +931,6 @@ impl FormPage {
     ) -> AppResult<Self> {
         Ok(FormPage {
             clients: clients::options(&st.pool, company_id).await?,
-            projects: projects::options(&st.pool, company_id).await?,
             units: UNITS,
             vat_choices: VAT_CHOICES
                 .iter()
@@ -789,6 +1008,7 @@ async fn create(
     session: Session,
     Form(f): Form<TariffForm>,
 ) -> AppResult<Response> {
+    // Hourly rates (defaults) are set on the client or the company.
     let result = match validate_form(&f) {
         Ok(d) => insert(&st.pool, company.id, d, Some(user.id)).await,
         Err(e) => Err(SaveError::Invalid(e)),
@@ -839,7 +1059,15 @@ async fn save(
         ));
     }
     let result = match validate_form(&f) {
-        Ok(d) => update(&st.pool, company.id, id, d, user.id).await,
+        Ok(mut d) => {
+            // The form no longer has these: keep what the tariff had.
+            d.is_default = t.is_default;
+            d.project_id = t.project_id;
+            if t.project_id.is_some() {
+                d.client_id = t.client_id;
+            }
+            update(&st.pool, company.id, id, d, user.id).await
+        }
         Err(e) => Err(SaveError::Invalid(e)),
     };
     match result {
@@ -988,12 +1216,10 @@ mod tests {
         assert!(!d.is_default);
         let zero = TariffForm {
             price: "0".into(),
-            is_default: Some("1".into()),
             ..form()
         };
         let d = validate_form(&zero).unwrap();
         assert_eq!(d.price_cents, 0);
-        assert!(d.is_default);
     }
 
     #[test]

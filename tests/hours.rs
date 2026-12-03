@@ -26,7 +26,7 @@ async fn fx() -> Fx {
     let client_a = app.last_id("clients").await;
     app.post("/klanten", &[("name", "Klant B")]).await;
     let client_b = app.last_id("clients").await;
-    let tariff = |name: &'static str, price: &'static str, client: Option<i64>, default: bool| {
+    let tariff = |name: &'static str, price: &'static str, client: Option<i64>| {
         let mut f: Vec<(String, String)> = vec![
             ("name".into(), name.into()),
             ("unit".into(), "hour".into()),
@@ -37,9 +37,6 @@ async fn fx() -> Fx {
         if let Some(c) = client {
             f.push(("client_id".into(), c.to_string()));
         }
-        if default {
-            f.push(("is_default".into(), "1".into()));
-        }
         f
     };
     app.get("/tarieven/nieuw").await;
@@ -49,14 +46,32 @@ async fn fx() -> Fx {
         f.push(("csrf_token".into(), csrf.clone()));
         f
     };
-    for f in [
-        tariff("Standaard", "95", None, true),
-        tariff("Tarief A", "110", Some(client_a), true),
-        tariff("Kennismaking", "0", None, false),
+    // Hourly rates (defaults) are set on the company/client, not on the
+    // tariff page: insert those directly.
+    for (name, cents, client) in [
+        ("Standaard", 9500, None),
+        ("Tarief A", 11_000, Some(client_a)),
     ] {
-        let r = app.post_raw("/tarieven", &post_tariff(f)).await;
-        assert_eq!(r.status, StatusCode::SEE_OTHER, "{}", r.body);
+        let d = kwartje::modules::tariffs::TariffData {
+            name: name.into(),
+            unit: "hour".into(),
+            price_cents: cents,
+            vat_bp: 2100,
+            client_id: client,
+            is_default: true,
+            valid_from: "2025-01-01".into(),
+            ..Default::default()
+        };
+        assert!(
+            kwartje::modules::tariffs::insert(&app.pool, company, d, None)
+                .await
+                .is_ok()
+        );
     }
+    let r = app
+        .post_raw("/tarieven", &post_tariff(tariff("Kennismaking", "0", None)))
+        .await;
+    assert_eq!(r.status, StatusCode::SEE_OTHER, "{}", r.body);
     let ids: Vec<i64> = sqlx::query_scalar("SELECT id FROM tariffs ORDER BY id")
         .fetch_all(&app.pool)
         .await
@@ -303,7 +318,7 @@ async fn suggestion_fragment_shows_the_resolved_tariff() {
     assert!(r.body.starts_with("<div id=\"entry-deps\""), "{}", r.body);
     assert!(r
         .body
-        .contains("Automatisch: Tarief A — € 110,00 per uur (standaardtarief van de klant)"));
+        .contains("Automatisch: Tarief A — € 110,00 per uur (uurtarief van de klant)"));
     let r = x
         .app
         .get(&format!(

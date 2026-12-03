@@ -11,14 +11,15 @@ use serde::{Deserialize, Serialize};
 use sqlx::{SqliteConnection, SqlitePool};
 use tower_sessions::Session;
 
-use super::companies::CurrentCompany;
+use super::companies::{CurrentCompany, VAT_CHOICES};
 use super::projects::{self, Project};
+use super::tariffs::{self, RateForm, Tariff};
 use crate::web::error::redirect;
 use crate::web::filters;
 use crate::web::form::{self, Errors};
 use crate::web::layout::{AuthUser, Layout, Page};
 use crate::web::{flash, AppError, AppResult, AppState};
-use crate::{audit, db, validate};
+use crate::{audit, db, format, validate};
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
 pub struct Client {
@@ -273,6 +274,9 @@ pub struct ClientForm {
     pub notes: String,
     #[serde(default)]
     pub invoice_prefix: String,
+    /// The client's hourly rate (`rate`, `rate_vat_bp`, `rate_from`).
+    #[serde(flatten)]
+    pub rate: RateForm,
 }
 
 impl ClientForm {
@@ -289,6 +293,7 @@ impl ClientForm {
             btw_id: c.btw_id.clone(),
             notes: c.notes.clone(),
             invoice_prefix: c.invoice_prefix.clone().unwrap_or_default(),
+            rate: RateForm::default(),
         }
     }
 }
@@ -423,11 +428,87 @@ struct FormPage {
     client: Option<Client>,
     f: ClientForm,
     errors: Errors,
+    /// The company's default hourly rate, for the hint under the rate field.
+    company_rate: Option<Tariff>,
+    /// The client had a rate when the form was opened (shows "Geldt vanaf").
+    has_rate: bool,
+    vat_choices: Vec<(String, String)>,
 }
 
 impl FormPage {
+    async fn new(
+        pool: &SqlitePool,
+        company_id: i64,
+        l: Layout,
+        client: Option<Client>,
+        f: ClientForm,
+        errors: Errors,
+    ) -> AppResult<Self> {
+        let mut conn = pool.acquire().await?;
+        let today = format::iso_date(format::today());
+        let has_rate = match &client {
+            Some(c) => tariffs::default_hour(&mut conn, company_id, Some(c.id), &today)
+                .await?
+                .is_some(),
+            None => false,
+        };
+        Ok(FormPage {
+            company_rate: tariffs::default_hour(&mut conn, company_id, None, &today).await?,
+            has_rate,
+            vat_choices: VAT_CHOICES
+                .iter()
+                .map(|bp| (bp.to_string(), format::vat_pct(*bp)))
+                .collect(),
+            l,
+            client,
+            f,
+            errors,
+        })
+    }
+
     fn err(&self, field: &str) -> &str {
         form::err(&self.errors, field)
+    }
+
+    async fn invalid(self) -> AppResult<Response> {
+        Ok((StatusCode::UNPROCESSABLE_ENTITY, self).into_response())
+    }
+}
+
+/// Client fields plus the hourly rate, with all errors together.
+type Valid = (ClientData, Option<(i64, i64)>, time::Date);
+
+fn validate_with_rate(f: &ClientForm) -> Result<Valid, Errors> {
+    let mut rate_errors = Errors::new();
+    let (rate, from) = tariffs::validate_rate(&f.rate, &mut rate_errors);
+    match validate_form(f) {
+        Ok(d) if rate_errors.is_empty() => Ok((d, rate, from)),
+        Ok(_) => Err(rate_errors),
+        Err(mut e) => {
+            e.extend(rate_errors);
+            Err(e)
+        }
+    }
+}
+
+/// Save the hourly rate after the client itself; a refusal (a price change
+/// already planned) becomes an error flash, the client stays saved.
+async fn save_rate(
+    st: &AppState,
+    session: &Session,
+    company_id: i64,
+    client_id: i64,
+    rate: Option<(i64, i64)>,
+    from: time::Date,
+    by: i64,
+) -> AppResult<()> {
+    match tariffs::set_hourly_rate(&st.pool, company_id, Some(client_id), rate, from, by).await {
+        Ok(()) => Ok(()),
+        Err(AppError::BadRequest(msg)) => {
+            flash::error(session, &msg).await?;
+            Ok(())
+        }
+        Err(e) => Err(e),
     }
 }
 
@@ -438,6 +519,9 @@ struct ShowPage {
     c: Client,
     projects: Vec<Project>,
     tariffs: Vec<super::tariffs::TariffRow>,
+    /// The client's own hourly rate, else the company default.
+    rate: Option<Tariff>,
+    company_rate: Option<Tariff>,
     recent: Vec<super::hours::EntryRow>,
     summary: super::hours::ClientSummary,
     invoices: Vec<super::invoices::list::Row>,
@@ -467,13 +551,16 @@ async fn list_page(
     })
 }
 
-async fn new_page(Page(l): Page, _c: CurrentCompany) -> FormPage {
-    FormPage {
-        l,
-        client: None,
-        f: ClientForm::default(),
-        errors: Errors::new(),
-    }
+async fn new_page(
+    State(st): State<AppState>,
+    Page(l): Page,
+    CurrentCompany(company): CurrentCompany,
+) -> AppResult<FormPage> {
+    let f = ClientForm {
+        rate: RateForm::from_current(None, company.default_vat_bp),
+        ..Default::default()
+    };
+    FormPage::new(&st.pool, company.id, l, None, f, Errors::new()).await
 }
 
 async fn create(
@@ -484,34 +571,23 @@ async fn create(
     session: Session,
     Form(f): Form<ClientForm>,
 ) -> AppResult<Response> {
-    let d = match validate_form(&f) {
-        Ok(d) => d,
+    let (d, rate, from) = match validate_with_rate(&f) {
+        Ok(v) => v,
         Err(errors) => {
-            return Ok((
-                StatusCode::UNPROCESSABLE_ENTITY,
-                FormPage {
-                    l,
-                    client: None,
-                    f,
-                    errors,
-                },
-            )
-                .into_response())
+            return FormPage::new(&st.pool, company.id, l, None, f, errors)
+                .await?
+                .invalid()
+                .await
         }
     };
     if let Err(errors) = check_prefix(&st.pool, company.id, &d, None).await? {
-        return Ok((
-            StatusCode::UNPROCESSABLE_ENTITY,
-            FormPage {
-                l,
-                client: None,
-                f,
-                errors,
-            },
-        )
-            .into_response());
+        return FormPage::new(&st.pool, company.id, l, None, f, errors)
+            .await?
+            .invalid()
+            .await;
     }
     let id = insert(&st.pool, company.id, &d, Some(user.id)).await?;
+    save_rate(&st, &session, company.id, id, rate, from, user.id).await?;
     flash::ok(&session, &format!("Klant {} aangemaakt.", d.name)).await?;
     Ok(redirect(&format!("/klanten/{id}")))
 }
@@ -522,13 +598,24 @@ async fn show_page(
     CurrentCompany(company): CurrentCompany,
     Path(id): Path<i64>,
 ) -> AppResult<ShowPage> {
-    let c = {
+    let (c, rate, company_rate) = {
         let mut conn = st.pool.acquire().await?;
-        get(&mut conn, company.id, id).await?
+        let today = format::iso_date(format::today());
+        let c = get(&mut conn, company.id, id).await?;
+        let rate = tariffs::default_hour(&mut conn, company.id, Some(id), &today).await?;
+        let company_rate = tariffs::default_hour(&mut conn, company.id, None, &today).await?;
+        (c, rate, company_rate)
     };
     Ok(ShowPage {
+        rate,
+        company_rate,
         projects: projects::list_for_client(&st.pool, company.id, id, true).await?,
-        tariffs: super::tariffs::list_for_client(&st.pool, company.id, id).await?,
+        // The hourly rate itself is shown above; list the other tariffs.
+        tariffs: tariffs::list_for_client(&st.pool, company.id, id)
+            .await?
+            .into_iter()
+            .filter(|t| !(t.is_default && t.unit == "hour"))
+            .collect(),
         recent: super::hours::recent_for_client(&st.pool, company.id, id, 20).await?,
         summary: super::hours::client_summary(&st.pool, company.id, id).await?,
         invoices: super::invoices::list::rows(&st.pool, company.id, Some(id)).await?,
@@ -554,12 +641,14 @@ async fn edit_page(
 ) -> AppResult<FormPage> {
     let mut conn = st.pool.acquire().await?;
     let c = get(&mut conn, company.id, id).await?;
-    Ok(FormPage {
-        l,
-        f: ClientForm::from_client(&c),
-        client: Some(c),
-        errors: Errors::new(),
-    })
+    let today = format::iso_date(format::today());
+    let rate = tariffs::default_hour(&mut conn, company.id, Some(id), &today).await?;
+    drop(conn);
+    let f = ClientForm {
+        rate: RateForm::from_current(rate.as_ref(), company.default_vat_bp),
+        ..ClientForm::from_client(&c)
+    };
+    FormPage::new(&st.pool, company.id, l, Some(c), f, Errors::new()).await
 }
 
 async fn save(
@@ -580,34 +669,23 @@ async fn save(
             "Een gearchiveerde klant kan niet worden gewijzigd. Zet de klant eerst terug.".into(),
         ));
     }
-    let d = match validate_form(&f) {
-        Ok(d) => d,
+    let (d, rate, from) = match validate_with_rate(&f) {
+        Ok(v) => v,
         Err(errors) => {
-            return Ok((
-                StatusCode::UNPROCESSABLE_ENTITY,
-                FormPage {
-                    l,
-                    client: Some(c),
-                    f,
-                    errors,
-                },
-            )
-                .into_response())
+            return FormPage::new(&st.pool, company.id, l, Some(c), f, errors)
+                .await?
+                .invalid()
+                .await
         }
     };
     if let Err(errors) = check_prefix(&st.pool, company.id, &d, Some(id)).await? {
-        return Ok((
-            StatusCode::UNPROCESSABLE_ENTITY,
-            FormPage {
-                l,
-                client: Some(c),
-                f,
-                errors,
-            },
-        )
-            .into_response());
+        return FormPage::new(&st.pool, company.id, l, Some(c), f, errors)
+            .await?
+            .invalid()
+            .await;
     }
     update(&st.pool, company.id, id, &d, user.id).await?;
+    save_rate(&st, &session, company.id, id, rate, from, user.id).await?;
     flash::ok(&session, &format!("Klant {} opgeslagen.", d.name)).await?;
     Ok(redirect(&format!("/klanten/{id}")))
 }

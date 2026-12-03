@@ -218,7 +218,6 @@ pub(super) async fn work_out(
             None => None,
         },
         client_id,
-        project_id,
         date: &date_s,
     };
     let resolved = tariff::resolve(&ctx, &candidates);
@@ -242,12 +241,9 @@ pub(super) async fn work_out(
             } else {
                 let t = crate::modules::tariffs::get(&mut conn, company_id, id).await?;
                 match tariff::version_on(&candidates, t.lineage_id, &date_s) {
-                    Some(v) if v.fits(client_id, project_id) => {
-                        Some((v.id, v.price_cents, v.vat_bp))
-                    }
+                    Some(v) if v.fits(client_id) => Some((v.id, v.price_cents, v.vat_bp)),
                     Some(_) => {
-                        tariff_err =
-                            "Dit tarief hoort bij een andere klant of een ander project.".into();
+                        tariff_err = "Dit tarief hoort bij een andere klant.".into();
                         None
                     }
                     None => {
@@ -265,7 +261,7 @@ pub(super) async fn work_out(
     let mut tariffs_list = Vec::new();
     for c in candidates
         .iter()
-        .filter(|c| c.valid_on(&date_s) && c.fits(client_id, project_id))
+        .filter(|c| c.valid_on(&date_s) && c.fits(client_id))
     {
         tariffs_list.push((c.id.to_string(), tariff_label(c)));
     }

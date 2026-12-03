@@ -21,101 +21,290 @@ fn tariff_form<'a>(
 }
 
 #[tokio::test]
-async fn defaults_cannot_overlap_at_the_same_level() {
+async fn tariff_page_makes_no_defaults_and_allows_zero() {
     let (mut app, _) = TestApp::with_company().await;
     app.get("/tarieven/nieuw").await;
-    let r = app
-        .post(
-            "/tarieven",
-            &tariff_form("Standaard", "95,00", &[("is_default", "1")]),
-        )
-        .await;
-    assert_eq!(r.status, StatusCode::SEE_OTHER, "{}", r.body);
-
-    app.get("/tarieven/nieuw").await;
+    // An old-style "is_default" field is ignored: rates live on client/company.
     let r = app
         .post(
             "/tarieven",
             &tariff_form("Spoed", "140", &[("is_default", "1")]),
         )
         .await;
-    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert!(r.body.contains("Er is al een standaardtarief (Standaard)"));
-
-    // As a non-default it is fine, and a € 0 tariff is allowed.
-    app.post("/tarieven", &tariff_form("Spoed", "140", &[]))
-        .await;
-    app.get("/tarieven/nieuw").await;
+    assert_eq!(r.status, StatusCode::SEE_OTHER, "{}", r.body);
     let r = app
         .post("/tarieven", &tariff_form("Kennismaking", "0", &[]))
         .await;
     assert_eq!(r.status, StatusCode::SEE_OTHER);
-    assert_eq!(app.count("SELECT COUNT(*) FROM tariffs").await, 3);
+    assert_eq!(
+        app.count("SELECT COUNT(*) FROM tariffs WHERE is_default = 0")
+            .await,
+        2
+    );
     let list = app.get("/tarieven").await;
-    assert!(list.body.contains("€ 95,00") && list.body.contains("€ 0,00"));
-    assert!(list.body.contains("standaard"));
+    assert!(list.body.contains("€ 140,00") && list.body.contains("€ 0,00"));
+    assert!(list.body.contains("stel je in bij de"));
+    assert!(!app
+        .get("/tarieven/nieuw")
+        .await
+        .body
+        .contains("name=\"project_id\""));
+}
+
+fn company_form<'a>(rate: &'a str, from: &'a str) -> Vec<(&'a str, &'a str)> {
+    vec![
+        ("name", "Alfa B.V."),
+        ("invoice_prefix", "AA"),
+        ("payment_term_days", "14"),
+        ("default_vat_bp", "2100"),
+        ("rounding_minutes", "0"),
+        ("rate", rate),
+        ("rate_from", from),
+    ]
+}
+
+async fn rate_on(app: &TestApp, company: i64, client: Option<i64>, date: &str) -> Option<i64> {
+    let mut conn = app.pool.acquire().await.unwrap();
+    let cands = tariff::hour_candidates(&mut conn, company).await.unwrap();
+    let ctx = Context {
+        task_billable: true,
+        task_lineage: None,
+        client_id: client,
+        date,
+    };
+    tariff::resolve(&ctx, &cands).map(|(c, _)| c.price_cents)
 }
 
 #[tokio::test]
-async fn project_sets_the_client_and_must_match_it() {
-    let (mut app, _) = TestApp::with_company().await;
+async fn client_rate_is_set_changed_and_ended() {
+    let (mut app, company) = TestApp::with_company().await;
     app.get("/klanten/nieuw").await;
-    app.post("/klanten", &[("name", "Klant A")]).await;
-    let a = app.last_id("clients").await;
-    app.post("/klanten", &[("name", "Klant B")]).await;
-    let b = app.last_id("clients").await;
-    app.get(&format!("/klanten/{a}")).await;
-    app.post(&format!("/klanten/{a}/projecten"), &[("name", "Project A")])
-        .await;
-    let pa = app.last_id("projects").await;
-
-    app.get("/tarieven/nieuw").await;
-    let pa_s = pa.to_string();
     let r = app
         .post(
-            "/tarieven",
-            &tariff_form("Project", "120", &[("project_id", &pa_s)]),
+            "/klanten",
+            &[
+                ("name", "Klant A"),
+                ("rate", "110,00"),
+                ("rate_vat_bp", "2100"),
+            ],
         )
         .await;
     assert_eq!(r.status, StatusCode::SEE_OTHER, "{}", r.body);
-    let client_of: Option<i64> =
-        sqlx::query_scalar("SELECT client_id FROM tariffs WHERE project_id = ?")
-            .bind(pa)
+    let a = app.last_id("clients").await;
+    let (name, from, default): (String, String, bool) =
+        sqlx::query_as("SELECT name, valid_from, is_default FROM tariffs WHERE client_id = ?")
+            .bind(a)
             .fetch_one(&app.pool)
             .await
             .unwrap();
-    assert_eq!(client_of, Some(a));
-
-    app.get("/tarieven/nieuw").await;
-    let b_s = b.to_string();
-    let r = app
-        .post(
-            "/tarieven",
-            &tariff_form("Fout", "120", &[("project_id", &pa_s), ("client_id", &b_s)]),
-        )
-        .await;
-    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert!(r
-        .body
-        .contains("Dit project hoort niet bij de gekozen klant."));
-
-    // client page lists its tariffs
+    assert_eq!(name, "Uurtarief Klant A");
+    assert_eq!(from, "2000-01-01"); // also for hours written afterwards
+    assert!(default);
+    assert_eq!(
+        app.count("SELECT COUNT(*) FROM audit_log WHERE table_name = 'tariffs'")
+            .await,
+        1
+    );
     assert!(app
         .get(&format!("/klanten/{a}"))
         .await
         .body
-        .contains("Project"));
+        .contains("€ 110,00"));
+    assert_eq!(
+        rate_on(&app, company, Some(a), "2026-06-01").await,
+        Some(11_000)
+    );
+
+    // A change from a date: a new version, earlier dates keep the old price.
+    let edit = app.get(&format!("/klanten/{a}/bewerken")).await;
+    assert!(edit.body.contains("value=\"110,00\""));
+    assert!(edit.body.contains("Wijziging geldt vanaf"));
+    let r = app
+        .post(
+            &format!("/klanten/{a}/bewerken"),
+            &[
+                ("name", "Klant A"),
+                ("rate", "120"),
+                ("rate_vat_bp", "2100"),
+                ("rate_from", "2027-01-01"),
+            ],
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::SEE_OTHER, "{}", r.body);
+    assert_eq!(
+        app.count(&format!(
+            "SELECT COUNT(*) FROM tariffs WHERE client_id = {a}"
+        ))
+        .await,
+        2
+    );
+    assert_eq!(
+        rate_on(&app, company, Some(a), "2026-12-31").await,
+        Some(11_000)
+    );
+    assert_eq!(
+        rate_on(&app, company, Some(a), "2027-01-01").await,
+        Some(12_000)
+    );
+
+    // Saving unchanged changes nothing.
+    app.post(
+        &format!("/klanten/{a}/bewerken"),
+        &[
+            ("name", "Klant A"),
+            ("rate", "120"),
+            ("rate_vat_bp", "2100"),
+            ("rate_from", "2027-02-01"),
+        ],
+    )
+    .await;
+    assert_eq!(
+        app.count("SELECT COUNT(*) FROM audit_log WHERE table_name = 'tariffs'")
+            .await,
+        3
+    );
+
+    // Emptying ends the rate the day before.
+    let r = app
+        .post(
+            &format!("/klanten/{a}/bewerken"),
+            &[
+                ("name", "Klant A"),
+                ("rate", ""),
+                ("rate_vat_bp", "2100"),
+                ("rate_from", "2027-06-01"),
+            ],
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::SEE_OTHER, "{}", r.body);
+    assert_eq!(
+        rate_on(&app, company, Some(a), "2027-05-31").await,
+        Some(12_000)
+    );
+    assert_eq!(rate_on(&app, company, Some(a), "2027-06-01").await, None);
+
+    // Bad input is reported on the form.
+    let r = app
+        .post(
+            &format!("/klanten/{a}/bewerken"),
+            &[("name", "Klant A"), ("rate", "-5"), ("rate_vat_bp", "2100")],
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(r.body.contains("Vul een uurtarief in"));
+}
+
+#[tokio::test]
+async fn company_rate_applies_to_clients_without_their_own() {
+    let (mut app, company) = TestApp::with_company().await;
+    app.get("/klanten/nieuw").await;
+    app.post("/klanten", &[("name", "Klant B")]).await;
+    let b = app.last_id("clients").await;
+    assert!(app
+        .get(&format!("/klanten/{b}"))
+        .await
+        .body
+        .contains("geen: uren zijn niet declarabel"));
+    assert_eq!(rate_on(&app, company, Some(b), "2026-06-01").await, None);
+
+    app.get(&format!("/bedrijven/{company}")).await;
+    let r = app
+        .post(
+            &format!("/bedrijven/{company}"),
+            &company_form("85", "2026-12-01"),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::SEE_OTHER, "{}", r.body);
+    assert_eq!(
+        rate_on(&app, company, Some(b), "2026-06-01").await,
+        Some(8500)
+    );
+    assert_eq!(rate_on(&app, company, None, "2026-06-01").await, Some(8500));
+    assert!(app
+        .get(&format!("/klanten/{b}"))
+        .await
+        .body
+        .contains("(standaard van het bedrijf)"));
+    assert!(app
+        .get(&format!("/bedrijven/{company}"))
+        .await
+        .body
+        .contains("value=\"85,00\""));
+}
+
+#[tokio::test]
+async fn old_project_tariffs_are_ignored() {
+    let (mut app, company) = TestApp::with_company().await;
+    app.get("/klanten/nieuw").await;
+    app.post("/klanten", &[("name", "Klant A")]).await;
+    let a = app.last_id("clients").await;
+    app.get(&format!("/klanten/{a}")).await;
+    app.post(&format!("/klanten/{a}/projecten"), &[("name", "Project A")])
+        .await;
+    let pa = app.last_id("projects").await;
+    sqlx::query(
+        "INSERT INTO tariffs (company_id, name, unit, price_cents, vat_bp, client_id, project_id,
+                              is_default, valid_from, created_at, updated_at)
+         VALUES (?, 'Oud projecttarief', 'hour', 15000, 2100, ?, ?, 1, '2026-01-01', 't', 't')",
+    )
+    .bind(company)
+    .bind(a)
+    .bind(pa)
+    .execute(&app.pool)
+    .await
+    .unwrap();
+    assert_eq!(rate_on(&app, company, Some(a), "2026-06-01").await, None);
+    let opts = kwartje::modules::tariffs::hour_options(&app.pool, company)
+        .await
+        .unwrap();
+    assert!(opts.is_empty());
+    assert!(app
+        .get("/tarieven")
+        .await
+        .body
+        .contains("wordt niet meer gebruikt"));
+}
+
+#[tokio::test]
+async fn another_companys_client_rate_cannot_be_set() {
+    let (mut app, a) = TestApp::with_company().await;
+    let b = app.create_company("Beta", "BB").await;
+    app.select_company(b).await;
+    app.get("/klanten/nieuw").await;
+    app.post("/klanten", &[("name", "Beta-klant")]).await;
+    let cb = app.last_id("clients").await;
+    app.select_company(a).await;
+    app.get("/klanten").await;
+    let r = app
+        .post(
+            &format!("/klanten/{cb}/bewerken"),
+            &[
+                ("name", "Beta-klant"),
+                ("rate", "10"),
+                ("rate_vat_bp", "2100"),
+            ],
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = kwartje::modules::tariffs::set_hourly_rate(
+        &app.pool,
+        a,
+        Some(cb),
+        Some((1000, 2100)),
+        time::Date::from_calendar_date(2026, time::Month::June, 1).unwrap(),
+        1,
+    )
+    .await;
+    assert!(r.is_err());
+    assert_eq!(app.count("SELECT COUNT(*) FROM tariffs").await, 0);
 }
 
 #[tokio::test]
 async fn new_price_creates_a_version_and_old_dates_keep_the_old_price() {
     let (mut app, company) = TestApp::with_company().await;
     app.get("/tarieven/nieuw").await;
-    app.post(
-        "/tarieven",
-        &tariff_form("Standaard", "95", &[("is_default", "1")]),
-    )
-    .await;
+    app.post("/tarieven", &tariff_form("Standaard", "95", &[]))
+        .await;
     let id = app.last_id("tariffs").await;
 
     app.get(&format!("/tarieven/{id}/nieuwe-prijs")).await;
@@ -155,9 +344,8 @@ async fn new_price_creates_a_version_and_old_dates_keep_the_old_price() {
     let cands = tariff::hour_candidates(&mut conn, company).await.unwrap();
     let at = |date: &'static str| Context {
         task_billable: true,
-        task_lineage: None,
+        task_lineage: Some(lineage),
         client_id: None,
-        project_id: None,
         date,
     };
     assert_eq!(

@@ -317,7 +317,6 @@ async fn seed_business(pool: &SqlitePool, company_id: i64) -> Result<usize> {
                     task_billable: *task_id != admin,
                     task_lineage,
                     client_id: *client_id,
-                    project_id: *project_id,
                     date: &date_s,
                 };
                 let t = tariff::resolve(&ctx, &candidates)

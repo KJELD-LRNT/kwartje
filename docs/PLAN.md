@@ -67,8 +67,8 @@ Almost every table hangs off `companies`, so one install serves several companie
 | `companies` | name, kvk, btw_id, iban, address, invoice_prefix, payment_term_days, default_vat_bp, rounding_minutes, logo_path | One row per company |
 | `clients` | company_id, name, contact_name, email, phone, address, kvk, btw_id, notes, archived_at | |
 | `projects` | company_id, client_id, name, archived_at | Optional grouping |
-| `tasks` | company_id, name, client_id?, project_id?, tariff_id?, archived_at | What hours are logged on (e.g. Scouting, Contractonderhandeling, Administratie) |
-| `tariffs` | company_id, name, unit (hour / km / piece / fixed), price_cents, vat_bp, client_id?, project_id?, valid_from, valid_to?, archived_at | `price_cents` may be 0 |
+| `tasks` | company_id, name, client_id?, project_id?, tariff_id?, archived_at | What hours are logged on (e.g. Scouting, Contractonderhandeling, Administratie); usually shared by all clients, `tariff_id` only for a deviating price |
+| `tariffs` | company_id, name, unit (hour / km / piece / fixed), price_cents, vat_bp, client_id?, project_id? (legacy, unused), is_default, valid_from, valid_to?, archived_at | `price_cents` may be 0; the default hour tariff of a client / the company is its *uurtarief* |
 | `time_entries` | company_id, user_id, client_id?, project_id?, task_id, tariff_id?, date, minutes, description, price_cents?, vat_bp? (snapshot), invoice_line_id? | Locked once invoiced |
 | `vehicles` | company_id, name, plate, kind (private / business) | |
 | `mileage_entries` | company_id, vehicle_id, user_id, date, from_address, to_address, purpose, client_id?, odometer_start, odometer_end, km, business (bool), tariff_id?, price_cents?, invoice_line_id? | Valid rittenregistratie |
@@ -85,14 +85,16 @@ Invoice status is derived: `concept` → `verzonden` → `deels betaald` / `beta
 
 ## 4. Tasks and tariffs
 
-Hours are always logged on a **task** (`taak`). A task can be linked to a client and/or project and can carry its own tariff.
+Hours are always logged on a **task** (`taak`). Tasks are normally generic (one *Scouting* for all clients); a task can be linked to a client and/or project and can carry a **deviating** tariff (e.g. a free *Kennismaking* at € 0).
+
+The price normally comes from the **client**: each client has an *uurtarief* (set on the client form), and the company has a *standaard uurtarief* (set on the company form) for clients without one. Both are stored as the default hour tariff at that level; a change on those forms takes effect from a chosen date as a new version of the tariff (earlier dates keep the old price). The *Tarieven* page is for km tariffs and deviating task tariffs. There are **no project tariffs** (dropped in 0.1.5; old rows with `project_id` are ignored).
 
 **Tariff resolution** when logging an hour, most specific first, and overridable per entry:
 
-1. Tariff on the task
-2. Tariff for the project
-3. Tariff for the client
-4. Company default tariff
+1. Task not billable → none
+2. Deviating tariff on the task
+3. Hourly rate of the client
+4. Standard hourly rate of the company
 5. None
 
 When an entry is saved, the tariff's price and VAT are **copied** onto the entry (snapshot). Changing a tariff later never alters past entries or invoices.

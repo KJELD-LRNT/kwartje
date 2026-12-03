@@ -44,26 +44,33 @@ pub async fn fx_with(services: kwartje::web::Services) -> Fx {
     )
     .await;
     let client = app.last_id("clients").await;
+    // Company default hourly rate € 90 (set on the company, not the tariff page).
+    let std = kwartje::modules::tariffs::TariffData {
+        name: "Standaard".into(),
+        unit: "hour".into(),
+        price_cents: 9000,
+        vat_bp: 2100,
+        is_default: true,
+        valid_from: "2025-01-01".into(),
+        ..Default::default()
+    };
+    assert!(
+        kwartje::modules::tariffs::insert(&app.pool, company, std, None)
+            .await
+            .is_ok()
+    );
     app.get("/tarieven/nieuw").await;
-    for f in [
-        vec![
-            ("name", "Standaard"),
-            ("unit", "hour"),
-            ("price", "90"),
-            ("vat_bp", "2100"),
-            ("valid_from", "2025-01-01"),
-            ("is_default", "1"),
-        ],
-        vec![
+    app.post(
+        "/tarieven",
+        &[
             ("name", "Gratis"),
             ("unit", "hour"),
             ("price", "0"),
             ("vat_bp", "2100"),
             ("valid_from", "2025-01-01"),
         ],
-    ] {
-        app.post("/tarieven", &f).await;
-    }
+    )
+    .await;
     let free = app.last_id("tariffs").await.to_string();
     app.get("/taken/nieuw").await;
     app.post("/taken", &[("name", "Scouting")]).await;

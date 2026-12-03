@@ -8,7 +8,8 @@
     <a href="/export/tariffs.csv?company={{ l.company_id }}" role="button" class="secondary outline">Exporteer CSV</a>
   </div>
 </div>
-<p class="muted">Uren krijgen automatisch een tarief: eerst dat van de taak, dan het standaardtarief van het project, de klant en ten slotte het bedrijf. Geen tarief = niet declarabel. Een tarief van € 0,00 is wél declarabel (gratis werk zichtbaar op de factuur).</p>
+<p class="muted">Het <strong>uurtarief</strong> stel je in bij de <a href="/klanten">klant</a>, en een standaard uurtarief voor alle klanten bij het <a href="/bedrijven/{{ l.company_id }}">bedrijf</a>. Uren krijgen automatisch een tarief: eerst een afwijkend tarief van de taak, dan het uurtarief van de klant en ten slotte het standaard uurtarief van het bedrijf. Geen tarief = niet declarabel. Een tarief van € 0,00 is wél declarabel (gratis werk zichtbaar op de factuur).</p>
+<p class="muted">Hier maak je km-tarieven en afwijkende tarieven voor taken aan (bijv. een gratis kennismaking).</p>
 <p>
   {% if show_archived %}<a href="/tarieven">Verberg gearchiveerde tarieven</a>
   {% else %}<a href="/tarieven?archief=1">Toon ook gearchiveerde tarieven</a>{% endif %}

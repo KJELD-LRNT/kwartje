@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO tariffs (company_id, name, unit, price_cents, vat_bp, client_id,\n                                      is_default, valid_from, created_at, updated_at, created_by)\n                 VALUES (?, ?, 'hour', ?, ?, ?, 1, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 9
+    },
+    "nullable": []
+  },
+  "hash": "ea72936e354dd592318316ce7ba40bdf4cd290c2600dcba49452eaa0a1a1a9e1"
+}

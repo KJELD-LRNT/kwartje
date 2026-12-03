@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE tariffs SET price_cents = ?, vat_bp = ?, updated_at = ?\n                 WHERE id = ? AND company_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "2803f234c5ff2e26bb2e864996220ab4428565fd8de5381f223e080e33c6f877"
+}

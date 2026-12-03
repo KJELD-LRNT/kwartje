@@ -66,6 +66,37 @@
     </label>
     {% if !err("invoice_prefix").is_empty() %}<small class="field-error">{{ err("invoice_prefix") }}</small>{% else %}<small class="muted">Facturen en offertes voor deze klant krijgen nummers als {% if f.invoice_prefix.is_empty() %}VH{% else %}{{ f.invoice_prefix }}{% endif %}-2026-0041 (de nummers lopen per bedrijf door). Nodig om een factuur definitief te maken.</small>{% endif %}
   </fieldset>
+  <fieldset>
+    <legend>Uurtarief</legend>
+    <div class="grid">
+      <div>
+        <label>Uurtarief (excl. btw)
+          <input type="text" name="rate" value="{{ f.rate.rate }}" inputmode="decimal" placeholder="{% if let Some(r) = company_rate %}{{ r.price_cents|decimal_amount }}{% else %}95,00{% endif %}"{% if !err("rate").is_empty() %} aria-invalid="true"{% endif %}>
+        </label>
+        {% if !err("rate").is_empty() %}<small class="field-error">{{ err("rate") }}</small>{% else %}<small class="muted">Leeg = {% if let Some(r) = company_rate %}het standaard uurtarief van het bedrijf ({{ r.price_cents|amount }}){% else %}geen uurtarief: uren voor deze klant zijn niet declarabel (er is geen standaard uurtarief voor het bedrijf){% endif %}. € 0,00 mag (gratis, wel op de factuur).</small>{% endif %}
+      </div>
+      <div>
+        <label>Btw
+          <select name="rate_vat_bp"{% if !err("rate_vat_bp").is_empty() %} aria-invalid="true"{% endif %}>
+            {% for (value, label) in vat_choices %}
+            <option value="{{ value }}"{% if value.as_str() == f.rate.rate_vat_bp.as_str() %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        {% if !err("rate_vat_bp").is_empty() %}<small class="field-error">{{ err("rate_vat_bp") }}</small>{% endif %}
+      </div>
+      {% if has_rate %}
+      <div>
+        <label>Wijziging geldt vanaf
+          <input type="date" name="rate_from" value="{{ f.rate.rate_from }}"{% if !err("rate_from").is_empty() %} aria-invalid="true"{% endif %}>
+        </label>
+        {% if !err("rate_from").is_empty() %}<small class="field-error">{{ err("rate_from") }}</small>{% else %}<small class="muted">Uren vóór deze datum houden de oude prijs.</small>{% endif %}
+      </div>
+      {% else %}
+      <input type="hidden" name="rate_from" value="{{ f.rate.rate_from }}">
+      {% endif %}
+    </div>
+  </fieldset>
   <label>Notities
     <textarea name="notes" rows="5"{% if !err("notes").is_empty() %} aria-invalid="true"{% endif %}>{{ f.notes }}</textarea>
   </label>

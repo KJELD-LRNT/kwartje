@@ -4,7 +4,7 @@
   <tbody>
   {% for t in tariffs %}
     <tr{% if t.status() != "actief" %} class="archived"{% endif %}>
-      <td><a href="/tarieven/{{ t.id }}">{{ t.name }}</a>{% if t.is_default %} <mark>standaard</mark>{% endif %}</td>
+      <td><a href="/tarieven/{{ t.id }}">{{ t.name }}</a>{% if t.is_default %} <mark>{% if t.client_id.is_some() %}uurtarief klant{% else %}standaard{% endif %}</mark>{% endif %}</td>
       <td>{{ t.level_label() }}</td>
       <td class="num">{{ t.price_cents|amount }} <small class="muted">{{ t.unit_label() }}</small></td>
       <td>{{ t.vat_bp|vat }}</td>
