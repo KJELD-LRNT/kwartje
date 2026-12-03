@@ -106,6 +106,24 @@
         {% if !err("rounding_minutes").is_empty() %}<small class="field-error">{{ err("rounding_minutes") }}</small>{% endif %}
       </div>
     </div>
+    <div class="grid">
+      <div>
+        <label>Standaard uurtarief (excl. btw)
+          <input type="text" name="rate" value="{{ f.rate.rate }}" inputmode="decimal" placeholder="95,00"{% if !err("rate").is_empty() %} aria-invalid="true"{% endif %}>
+        </label>
+        {% if !err("rate").is_empty() %}<small class="field-error">{{ err("rate") }}</small>{% else %}<small class="muted">Geldt voor klanten zonder eigen uurtarief (dat stel je in bij de klant), met het standaard btw-tarief hierboven. Leeg = geen standaardtarief: uren zonder klant- of taaktarief zijn dan niet declarabel.</small>{% endif %}
+      </div>
+      {% if has_rate %}
+      <div>
+        <label>Wijziging geldt vanaf
+          <input type="date" name="rate_from" value="{{ f.rate.rate_from }}"{% if !err("rate_from").is_empty() %} aria-invalid="true"{% endif %}>
+        </label>
+        {% if !err("rate_from").is_empty() %}<small class="field-error">{{ err("rate_from") }}</small>{% else %}<small class="muted">Uren vóór deze datum houden de oude prijs.</small>{% endif %}
+      </div>
+      {% else %}
+      <input type="hidden" name="rate_from" value="{{ f.rate.rate_from }}">
+      {% endif %}
+    </div>
   </fieldset>
   <div class="actions">
     <button type="submit">Opslaan</button>

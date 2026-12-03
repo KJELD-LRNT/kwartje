@@ -20,6 +20,7 @@
       {% if !c.postal_code.is_empty() || !c.city.is_empty() %}{{ c.postal_code }} {{ c.city }}<br>{% endif %}
       {% if !c.kvk.is_empty() %}KvK {{ c.kvk }}<br>{% endif %}
       {% if !c.btw_id.is_empty() %}Btw-id {{ c.btw_id }}<br>{% endif %}
+      Uurtarief: {% if let Some(r) = rate %}<strong>{{ r.price_cents|amount }}</strong> <small class="muted">excl. btw ({{ r.vat_bp|vat }})</small>{% else if let Some(r) = company_rate %}{{ r.price_cents|amount }} <small class="muted">(standaard van het bedrijf)</small>{% else %}<span class="bad">geen: uren zijn niet declarabel</span>{% endif %}{% if c.archived_at.is_none() %} · <a href="/klanten/{{ c.id }}/bewerken">wijzigen</a>{% endif %}<br>
       {% if let Some(p) = c.invoice_prefix %}Factuurprefix <strong>{{ p }}</strong>{% else %}<span class="bad">Nog geen factuurprefix</span> · <a href="/klanten/{{ c.id }}/bewerken">instellen</a>{% endif %}
     </p>
   </article>
@@ -73,10 +74,10 @@
 
 <section>
   <div class="actions page-head">
-    <h2>Tarieven voor deze klant</h2>
+    <h2>Overige tarieven voor deze klant</h2>
     {% if c.archived_at.is_none() %}<a href="/tarieven/nieuw?klant={{ c.id }}" role="button" class="secondary outline">Tarief toevoegen</a>{% endif %}
   </div>
-  {% if tariffs.is_empty() %}<p class="muted">Geen eigen tarieven; de standaardtarieven van het bedrijf gelden.</p>{% else %}{% include "tariffs/_rows.html" %}{% endif %}
+  {% if tariffs.is_empty() %}<p class="muted">Geen km- of afwijkende tarieven voor deze klant.</p>{% else %}{% include "tariffs/_rows.html" %}{% endif %}
 </section>
 
 <section>

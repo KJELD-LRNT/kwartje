@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{SqliteConnection, SqlitePool};
 use tower_sessions::Session;
 
+use super::tariffs::{self, RateForm};
 use crate::audit;
 use crate::auth::session_keys::COMPANY_ID;
 use crate::web::error::redirect;
@@ -335,6 +336,9 @@ pub struct CompanyForm {
     pub default_vat_bp: String,
     #[serde(default)]
     pub rounding_minutes: String,
+    /// Default hourly rate (`rate`, `rate_from`); its VAT is `default_vat_bp`.
+    #[serde(flatten)]
+    pub rate: RateForm,
 }
 
 impl CompanyForm {
@@ -353,6 +357,7 @@ impl CompanyForm {
             payment_term_days: c.payment_term_days.to_string(),
             default_vat_bp: c.default_vat_bp.to_string(),
             rounding_minutes: c.rounding_minutes.to_string(),
+            rate: RateForm::default(),
         }
     }
 
@@ -361,6 +366,7 @@ impl CompanyForm {
             payment_term_days: "14".into(),
             default_vat_bp: "2100".into(),
             rounding_minutes: "0".into(),
+            rate: RateForm::from_current(None, 2100),
             ..Default::default()
         }
     }
@@ -485,6 +491,8 @@ struct FormPage {
     errors: Errors,
     vat_choices: Vec<(String, String)>,
     rounding_choices: Vec<(String, String)>,
+    /// The company had a default hourly rate when the form was opened.
+    has_rate: bool,
 }
 
 impl FormPage {
@@ -494,6 +502,7 @@ impl FormPage {
             company,
             f,
             errors,
+            has_rate: false,
             vat_choices: VAT_CHOICES
                 .iter()
                 .map(|bp| (bp.to_string(), format::vat_pct(*bp)))
@@ -514,6 +523,60 @@ impl FormPage {
 
     fn err(&self, field: &str) -> &str {
         form::err(&self.errors, field)
+    }
+
+    /// Show "Wijziging geldt vanaf" when the company already has a rate.
+    async fn with_rate(mut self, pool: &SqlitePool) -> AppResult<Self> {
+        if let Some(c) = &self.company {
+            let mut conn = pool.acquire().await?;
+            let today = format::iso_date(format::today());
+            self.has_rate = tariffs::default_hour(&mut conn, c.id, None, &today)
+                .await?
+                .is_some();
+        }
+        Ok(self)
+    }
+}
+
+/// Company fields, the default hourly rate `(price, vat)` and its start.
+type Valid = (CompanyData, Option<(i64, i64)>, time::Date);
+
+/// Company fields plus the default hourly rate (VAT = the default VAT rate).
+fn validate_with_rate(f: &CompanyForm) -> Result<Valid, Errors> {
+    let mut rate_errors = Errors::new();
+    let rate_form = RateForm {
+        rate_vat_bp: f.default_vat_bp.clone(),
+        ..f.rate.clone()
+    };
+    let (rate, from) = tariffs::validate_rate(&rate_form, &mut rate_errors);
+    rate_errors.remove("rate_vat_bp"); // reported under default_vat_bp
+    match validate_form(f) {
+        Ok(d) if rate_errors.is_empty() => Ok((d, rate, from)),
+        Ok(_) => Err(rate_errors),
+        Err(mut e) => {
+            e.extend(rate_errors);
+            Err(e)
+        }
+    }
+}
+
+/// Save the default hourly rate after the company itself; a refusal becomes
+/// an error flash.
+async fn save_rate(
+    st: &AppState,
+    session: &Session,
+    company_id: i64,
+    rate: Option<(i64, i64)>,
+    from: time::Date,
+    by: i64,
+) -> AppResult<()> {
+    match tariffs::set_hourly_rate(&st.pool, company_id, None, rate, from, by).await {
+        Ok(()) => Ok(()),
+        Err(AppError::BadRequest(msg)) => {
+            flash::error(session, &msg).await?;
+            Ok(())
+        }
+        Err(e) => Err(e),
     }
 }
 
@@ -553,8 +616,8 @@ async fn create(
     session: Session,
     Form(f): Form<CompanyForm>,
 ) -> AppResult<Response> {
-    let d = match validate_form(&f) {
-        Ok(d) => d,
+    let (d, rate, from) = match validate_with_rate(&f) {
+        Ok(v) => v,
         Err(errors) => {
             return Ok((
                 StatusCode::UNPROCESSABLE_ENTITY,
@@ -565,6 +628,7 @@ async fn create(
     };
     match insert(&st.pool, &d, Some(user.id)).await {
         Ok(id) => {
+            save_rate(&st, &session, id, rate, from, user.id).await?;
             session.insert(COMPANY_ID, id).await?;
             flash::ok(&session, &format!("Bedrijf {} aangemaakt.", d.name)).await?;
             Ok(redirect("/bedrijven"))
@@ -594,8 +658,16 @@ async fn edit_page(
     ensure_visible(&st.pool, &user, id).await?;
     let mut conn = st.pool.acquire().await?;
     let c = get(&mut conn, id).await?;
-    let f = CompanyForm::from_company(&c);
-    Ok(FormPage::new(l, Some(c), f, Errors::new()))
+    let today = format::iso_date(format::today());
+    let rate = tariffs::default_hour(&mut conn, id, None, &today).await?;
+    drop(conn);
+    let f = CompanyForm {
+        rate: RateForm::from_current(rate.as_ref(), c.default_vat_bp),
+        ..CompanyForm::from_company(&c)
+    };
+    FormPage::new(l, Some(c), f, Errors::new())
+        .with_rate(&st.pool)
+        .await
 }
 
 async fn save(
@@ -615,18 +687,21 @@ async fn save(
             "Een gearchiveerd bedrijf kan niet worden gewijzigd. Zet het eerst terug.".into(),
         ));
     }
-    let d = match validate_form(&f) {
-        Ok(d) => d,
+    let (d, rate, from) = match validate_with_rate(&f) {
+        Ok(v) => v,
         Err(errors) => {
             return Ok((
                 StatusCode::UNPROCESSABLE_ENTITY,
-                FormPage::new(l, Some(company), f, errors),
+                FormPage::new(l, Some(company), f, errors)
+                    .with_rate(&st.pool)
+                    .await?,
             )
                 .into_response())
         }
     };
     match update(&st.pool, id, &d, user.id).await {
         Ok(()) => {
+            save_rate(&st, &session, id, rate, from, user.id).await?;
             flash::ok(&session, &format!("Bedrijf {} opgeslagen.", d.name)).await?;
             Ok(redirect("/bedrijven"))
         }
@@ -638,7 +713,9 @@ async fn save(
             );
             Ok((
                 StatusCode::UNPROCESSABLE_ENTITY,
-                FormPage::new(l, Some(company), f, errors),
+                FormPage::new(l, Some(company), f, errors)
+                    .with_rate(&st.pool)
+                    .await?,
             )
                 .into_response())
         }

@@ -41,15 +41,15 @@
       <input type="checkbox" name="internal" value="1"{% if f.internal_checked() %} checked{% endif %}>
       Niet declarabel (interne taak, bijv. Administratie): nooit op een factuur
     </label>
-    <label>Eigen tarief voor deze taak
+    <label>Afwijkend tarief (optioneel)
       <select name="tariff_id"{% if !err("tariff_id").is_empty() %} aria-invalid="true"{% endif %}>
-        <option value="">Geen eigen tarief: standaardtarief van project, klant of bedrijf</option>
+        <option value="">Geen: uurtarief van de klant, anders het standaard uurtarief van het bedrijf</option>
         {% for t in tariffs %}
         <option value="{{ t.id }}"{% if t.id.to_string() == f.tariff_id %} selected{% endif %}>{{ t.label }}</option>
         {% endfor %}
       </select>
     </label>
-    {% if !err("tariff_id").is_empty() %}<small class="field-error">{{ err("tariff_id") }}</small>{% endif %}
+    {% if !err("tariff_id").is_empty() %}<small class="field-error">{{ err("tariff_id") }}</small>{% else %}<small class="muted">Meestal leeg laten: het uurtarief stel je in bij de klant of het bedrijf. Alleen nodig als deze taak anders kost, bijvoorbeeld een gratis kennismaking à € 0,00.</small>{% endif %}
   </fieldset>
   <div class="actions">
     <button type="submit">Opslaan</button>

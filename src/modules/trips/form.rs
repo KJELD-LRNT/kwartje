@@ -300,7 +300,7 @@ pub(super) async fn work_out(
             } else {
                 let t = crate::modules::tariffs::get(&mut conn, company_id, id).await?;
                 match tariff::version_on(&candidates, t.lineage_id, &date_s) {
-                    Some(v) if v.fits(client_id, None) => Some((v.id, v.price_cents, v.vat_bp)),
+                    Some(v) if v.fits(client_id) => Some((v.id, v.price_cents, v.vat_bp)),
                     Some(_) => {
                         e.insert("tariff", "Dit km-tarief hoort bij een andere klant.".into());
                         None
@@ -327,7 +327,7 @@ pub(super) async fn work_out(
     }
     let tariffs: Vec<(String, String)> = candidates
         .iter()
-        .filter(|c| c.valid_on(&date_s) && c.fits(client_id, None))
+        .filter(|c| c.valid_on(&date_s) && c.fits(client_id))
         .map(|c| {
             (
                 c.id.to_string(),

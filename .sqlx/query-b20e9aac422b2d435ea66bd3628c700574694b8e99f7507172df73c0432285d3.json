@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT MAX(valid_to) FROM tariffs\n                 WHERE company_id = ? AND client_id IS ? AND project_id IS NULL\n                   AND unit = 'hour' AND is_default = 1 AND archived_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "name": "MAX(valid_to)",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "b20e9aac422b2d435ea66bd3628c700574694b8e99f7507172df73c0432285d3"
+}

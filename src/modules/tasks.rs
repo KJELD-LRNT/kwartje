@@ -57,7 +57,7 @@ impl TaskRow {
         }
         match (&self.tariff_name, self.tariff_price) {
             (Some(n), Some(p)) => format!("{n} ({})", crate::format::amount(p)),
-            _ => "Standaardtarief".into(),
+            _ => "Uurtarief van de klant".into(),
         }
     }
 }
@@ -176,15 +176,15 @@ async fn check_refs(
                 "Kies een (niet-gearchiveerd) uurtarief.".into(),
             );
         }
-        let fits = match (t.client_id, t.project_id) {
-            (None, _) => true,
-            (Some(c), None) => d.client_id == Some(c),
-            (Some(c), Some(p)) => d.client_id == Some(c) && d.project_id == Some(p),
-        };
-        if !fits {
+        if t.project_id.is_some() {
             errors.insert(
                 "tariff_id",
-                "Dit tarief hoort bij een andere klant of een ander project dan de taak.".into(),
+                "Projecttarieven worden niet meer gebruikt. Kies een ander tarief.".into(),
+            );
+        } else if t.client_id.is_some_and(|c| d.client_id != Some(c)) {
+            errors.insert(
+                "tariff_id",
+                "Dit tarief hoort bij een andere klant dan de taak.".into(),
             );
         }
     }
