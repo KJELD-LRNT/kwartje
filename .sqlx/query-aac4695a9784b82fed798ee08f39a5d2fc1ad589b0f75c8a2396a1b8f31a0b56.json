@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT i.id AS \"id!\", i.number, i.kind, i.client_id, c.name AS client_name,\n                  i.issue_date, i.due_date, i.total_cents, i.sent_at,\n                  COALESCE((SELECT SUM(amount_cents) FROM payments p\n                            WHERE p.invoice_id = i.id AND p.archived_at IS NULL), 0) AS \"paid!: i64\",\n                  EXISTS (SELECT 1 FROM invoices cr WHERE cr.credit_for_invoice_id = i.id\n                          AND cr.number IS NOT NULL) AS \"credited!: bool\"\n           FROM invoices i JOIN clients c ON c.id = i.client_id\n           WHERE i.company_id = ? AND (? IS NULL OR i.client_id = ?)\n           ORDER BY i.number IS NOT NULL, i.issue_date DESC, i.number DESC, i.id DESC",
+  "query": "SELECT i.id AS \"id!\", i.number, i.kind, i.client_id, c.name AS client_name,\n                  i.issue_date, i.due_date, i.subtotal_cents, i.total_cents, i.sent_at,\n                  COALESCE((SELECT SUM(amount_cents) FROM payments p\n                            WHERE p.invoice_id = i.id AND p.archived_at IS NULL), 0) AS \"paid!: i64\",\n                  EXISTS (SELECT 1 FROM invoices cr WHERE cr.credit_for_invoice_id = i.id\n                          AND cr.number IS NOT NULL) AS \"credited!: bool\"\n           FROM invoices i JOIN clients c ON c.id = i.client_id\n           WHERE i.company_id = ? AND (? IS NULL OR i.client_id = ?)\n           ORDER BY i.number IS NOT NULL, i.issue_date DESC, i.number DESC, i.id DESC",
   "describe": {
     "columns": [
       {
@@ -81,8 +81,19 @@
         }
       },
       {
-        "name": "total_cents",
+        "name": "subtotal_cents",
         "ordinal": 7,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "invoices",
+            "name": "subtotal_cents"
+          }
+        }
+      },
+      {
+        "name": "total_cents",
+        "ordinal": 8,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -93,7 +104,7 @@
       },
       {
         "name": "sent_at",
-        "ordinal": 8,
+        "ordinal": 9,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -104,13 +115,13 @@
       },
       {
         "name": "paid!: i64",
-        "ordinal": 9,
+        "ordinal": 10,
         "type_info": "Integer",
         "origin": "Expression"
       },
       {
         "name": "credited!: bool",
-        "ordinal": 10,
+        "ordinal": 11,
         "type_info": "Integer",
         "origin": "Expression"
       }
@@ -127,10 +138,11 @@
       true,
       true,
       false,
+      false,
       true,
       false,
       false
     ]
   },
-  "hash": "691e8b641f8080c60d47d4e9a7a49417c29df7f27349be4a92918c6fe213c255"
+  "hash": "aac4695a9784b82fed798ee08f39a5d2fc1ad589b0f75c8a2396a1b8f31a0b56"
 }

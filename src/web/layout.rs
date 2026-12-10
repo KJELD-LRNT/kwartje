@@ -70,6 +70,7 @@ impl Layout {
             ("/documenten", "documenten"),
             ("/bank", "bank"),
             ("/btw", "btw"),
+            ("/rapportage", "rapportage"),
         ];
         if self.path == "/" {
             return "overzicht";

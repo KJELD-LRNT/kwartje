@@ -1,0 +1,122 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT m.date, m.km, m.business AS \"business: bool\", m.price_cents,\n                  v.name AS vehicle, v.plate, v.kind, m.client_id, c.name AS \"client?\"\n           FROM mileage_entries m\n           JOIN vehicles v ON v.id = m.vehicle_id\n           LEFT JOIN clients c ON c.id = m.client_id\n           WHERE m.company_id = ? AND m.archived_at IS NULL AND m.date BETWEEN ? AND ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "date",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mileage_entries",
+            "name": "date"
+          }
+        }
+      },
+      {
+        "name": "km",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "mileage_entries",
+            "name": "km"
+          }
+        }
+      },
+      {
+        "name": "business: bool",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "mileage_entries",
+            "name": "business"
+          }
+        }
+      },
+      {
+        "name": "price_cents",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "mileage_entries",
+            "name": "price_cents"
+          }
+        }
+      },
+      {
+        "name": "vehicle",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vehicles",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "plate",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vehicles",
+            "name": "plate"
+          }
+        }
+      },
+      {
+        "name": "kind",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vehicles",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "name": "client_id",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "mileage_entries",
+            "name": "client_id"
+          }
+        }
+      },
+      {
+        "name": "client?",
+        "ordinal": 8,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "clients",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "e1952e6ecdaceab132ffc37f00c482e501a8b0ad3c0fbfa00dfee386b451b492"
+}

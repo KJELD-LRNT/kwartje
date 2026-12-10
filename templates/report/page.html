@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Rapportage · {{ r.chart_title }}{% endblock %}
+{% block content %}
+<div class="actions page-head">
+  <hgroup><h1>Rapportage</h1><p>{{ r.subtitle }}</p></hgroup>
+</div>
+<nav class="rtabs" aria-label="Rapporten">
+  {% for (key, label) in tabs %}<a href="/rapportage/{{ key }}?jaar={{ r.year }}"{% if *key == r.tab %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+</nav>
+{% if !r.views.is_empty() %}
+<nav class="subtabs" aria-label="Indeling">
+  {% for (key, label) in r.views %}<a href="{{ r.view_href(key) }}"{% if *key == r.per %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+</nav>
+{% endif %}
+<div class="rbar">
+  <form method="get" action="/rapportage/{{ r.tab }}" class="actions auto-submit">
+    {% if !r.per.is_empty() %}<input type="hidden" name="per" value="{{ r.per }}">{% endif %}
+    <label>Jaar
+      <select name="jaar">
+        {% for y in years %}<option value="{{ y }}"{% if *y == r.year %} selected{% endif %}>{{ y }}</option>{% endfor %}
+      </select>
+    </label>
+    {% for s in r.selects %}
+    <label>{{ s.label }}
+      <select name="{{ s.name }}">
+        {% for (value, label, selected) in s.options %}<option value="{{ value }}"{% if *selected %} selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+    </label>
+    {% endfor %}
+    <button type="submit" class="secondary js-hide">Toon</button>
+  </form>
+  <a href="/rapportage/{{ r.tab }}.csv?{{ r.query }}" role="button" class="secondary outline">Exporteer CSV</a>
+</div>
+<div class="grid totals kpis">
+  {% for k in r.kpis %}
+  <article{% if !k.css.is_empty() %} class="{{ k.css }}"{% endif %}>
+    <small class="muted">{{ k.label }}</small>
+    <p class="big">{{ k.value }}</p>
+    <small>{{ k.note }}</small>
+  </article>
+  {% endfor %}
+</div>
+<article class="chart">
+  <h3>{{ r.chart_title }}</h3>
+  <p class="sub">{{ r.chart_sub }}</p>
+  {% if !r.legend.is_empty() %}
+  <div class="legend">{% for (css, label) in r.legend %}<span><i class="key {{ css }}"></i>{{ label }}</span>{% endfor %}</div>
+  {% endif %}
+  {% if r.chart.is_empty() %}<p class="muted">Geen gegevens in {{ r.year }}.</p>{% else %}{{ r.chart|safe }}{% endif %}
+</article>
+<div class="table-wrap">
+<table class="report">
+  <thead><tr>
+    {% for c in r.table.cols %}<th{% if c.num %} class="num"{% endif %}>{% if let Some(h) = c.href %}<a href="{{ h }}"{% if c.current %} aria-current="true"{% endif %}>{{ c.name }}{% if c.current %} ▾{% endif %}</a>{% else %}{{ c.name }}{% endif %}</th>{% endfor %}
+  </tr></thead>
+  <tbody>
+    {% for row in r.table.rows %}
+    <tr>{% for v in row %}<td{% if v.is_num() %} class="num{% if v.muted() %} muted{% endif %}"{% endif %}>{% if let Some(h) = v.href() %}<a href="{{ h }}">{{ v.show() }}</a>{% else %}{{ v.show() }}{% endif %}</td>{% endfor %}</tr>
+    {% endfor %}
+  </tbody>
+  {% if let Some(t) = r.table.total %}
+  <tfoot><tr>{% for v in t %}<th{% if v.is_num() %} class="num"{% endif %}>{{ v.show() }}</th>{% endfor %}</tr></tfoot>
+  {% endif %}
+</table>
+</div>
+{% for n in r.notes %}<p class="note muted">{{ n }}</p>{% endfor %}
+{% if let Some((href, text)) = r.link %}<p><a href="{{ href }}">{{ text }} ›</a></p>{% endif %}
+{% endblock %}

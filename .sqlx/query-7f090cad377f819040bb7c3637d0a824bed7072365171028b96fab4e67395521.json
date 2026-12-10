@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT DISTINCT CAST(substr(d, 1, 4) AS INTEGER) AS \"y!: i64\" FROM (\n             SELECT issue_date AS d FROM invoices WHERE company_id = ? AND issue_date IS NOT NULL\n             UNION SELECT date FROM time_entries WHERE company_id = ? AND archived_at IS NULL\n             UNION SELECT date FROM mileage_entries WHERE company_id = ? AND archived_at IS NULL)",
+  "describe": {
+    "columns": [
+      {
+        "name": "y!: i64",
+        "ordinal": 0,
+        "type_info": "Null",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "7f090cad377f819040bb7c3637d0a824bed7072365171028b96fab4e67395521"
+}

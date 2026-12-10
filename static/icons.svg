@@ -8,6 +8,7 @@
   <symbol id="invoice" viewBox="0 0 24 24"><path d="M6 3.5h12v17l-3-2-3 2-3-2-3 2z"/><path d="M9 8.5h6M9 12h6M9 15.5h3"/></symbol>
   <symbol id="repeat" viewBox="0 0 24 24"><path d="M4.5 11a7.5 7.5 0 0 1 13-4.5L19.5 8"/><path d="M19.5 4v4h-4"/><path d="M19.5 13a7.5 7.5 0 0 1-13 4.5L4.5 16"/><path d="M4.5 20v-4h4"/></symbol>
   <symbol id="bank" viewBox="0 0 24 24"><path d="M3.5 9 12 4.5 20.5 9"/><path d="M4.5 9.5h15M6 10v7M10 10v7M14 10v7M18 10v7M3.5 19.5h17"/></symbol>
+  <symbol id="chart" viewBox="0 0 24 24"><path d="M4 19.5h16M7 16v-5M12 16V6M17 16v-7"/></symbol>
   <symbol id="folder" viewBox="0 0 24 24"><path d="M3.5 6.5h6l2 2h9v10h-17z"/></symbol>
   <symbol id="percent" viewBox="0 0 24 24"><path d="M18 6 6 18"/><circle cx="7.5" cy="7.5" r="2"/><circle cx="16.5" cy="16.5" r="2"/></symbol>
   <symbol id="settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8"/><circle cx="12" cy="12" r="6.6"/></symbol>
