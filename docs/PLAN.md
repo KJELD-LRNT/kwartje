@@ -82,9 +82,10 @@ Almost every table hangs off `companies`, so one install serves several companie
 | `documents` | company_id, kind (sales_invoice / purchase_invoice / receipt / other), file_path, sha256, original_name, mime, size, doc_date, supplier?, amount_cents?, vat_cents?, invoice_id?, client_id? | Files on disk, metadata in DB |
 | `audit_log` | user_id, table_name, row_id, action, at, diff_json | |
 | `bank_accounts` | company_id, iban, name, archived_at | Phase 7; IBAN unique per company |
-| `bank_imports` | company_id, bank_account_id, document_id (original file), period_from, period_to, opening_balance_cents, closing_balance_cents, tx_new, tx_duplicate | Phase 7; one row per uploaded statement file |
-| `bank_transactions` | company_id, bank_account_id, bank_import_id, booking_date, value_date, amount_cents (signed: + received, − paid), counterparty_name, counterparty_iban, description, end_to_end_id, bank_reference, dedup_key, status (open / matched / ignored), ignore_reason?, batch_details_json? | Phase 7; imported fields immutable; `dedup_key` unique per account |
+| `bank_imports` | company_id, bank_account_id, file_path, sha256, original_name, period_from, period_to, opening_balance_cents, closing_balance_cents, tx_new, tx_duplicate | Phase 7; one row per uploaded statement file |
+| `bank_transactions` | company_id, bank_account_id, bank_import_id, booking_date, value_date, amount_cents (signed: + received, − paid), counterparty_name, counterparty_iban, description, end_to_end_id, bank_reference, dedup_key, batch_details_json?, ignored_reason?, ignored_note, ignored_at? | Phase 7; imported fields immutable; `dedup_key` unique per account; status (open / matched / ignored) is derived |
 | `bank_links` | company_id, bank_transaction_id, invoice_id?, document_id?, payment_id?, amount_cents, archived_at | Phase 7; exactly one of invoice / document; unlinking archives the link (and its payment) |
+| `bank_months` | company_id, month (`YYYY-MM`), delivered_at, delivered_by | Phase 7; month marked *aangeleverd* |
 
 Invoice status is derived: `concept` → `verzonden` → `deels betaald` / `betaald`; `vervallen` (overdue) = sent + past due date + not fully paid. Mistakes on an issued invoice are fixed with a credit note (`creditfactuur`), never by editing.
 
@@ -173,17 +174,17 @@ Goal: every bank transaction is matched to a sales invoice, a purchase document,
 - The account IBAN in the file must match a `bank_account` of the active company, otherwise the import is refused (no cross-company leaks).
 - Duplicates: `dedup_key` = bank reference (`AcctSvcrRef`) when present, else SHA-256 of account + booking date + amount + counterparty IBAN + description + sequence within the file. Overlapping periods and re-imports are safe; the result shows *x nieuw, y al aanwezig*.
 - Balance check: opening balance must equal the closing balance of the previous import for that account; a gap shows a warning (*ontbrekende periode*).
-- The original file is stored in the document store (kind `other`) and linked from `bank_imports`.
+- The original file is kept on disk under `documents/<company_id>/<year>/bank/<import_id>_<name>`, with its path and SHA-256 in `bank_imports` (not in `documents`: the document store only takes PDF/JPG/PNG). It is covered by the backup like every other file under `documents/`. The same file imported twice is recognised by its SHA-256.
 
 **Matching**
 
-- **Incoming (+) → sales invoice or credit note.** Linking creates a `payments` row (method `bank`, date = booking date, amount = linked amount), so invoice status, ageing and reminders follow automatically. If the invoice already has a matching manual payment (same amount, date within ± 7 days, not yet linked), the link attaches to that payment instead of creating a duplicate. This matters for the back-import from 1 January, when many payments were already entered by hand. Negative amounts (refunds) link to credit notes.
+- **Incoming (+) → sales invoice or credit note.** Linking creates a `payments` row (method `bank`, date = booking date, amount = linked amount), so invoice status, ageing and reminders follow automatically. If the invoice already has a matching manual payment (same amount, date within ± 7 days, not yet linked), the link attaches to that payment instead of creating a duplicate. Negative amounts (refunds) link to credit notes.
 - **Outgoing (−) → purchase invoice or receipt** from the document store, or upload a new document from the transaction (mobile camera upload page reused), prefilled with date, supplier and amount.
 - **Ignore with reason:** *bankkosten*, *belasting*, *privé*, *eigen rekening*, *anders* (free text). Ignored transactions are listed in the monthly export.
 - Split: one transaction can link to several invoices/documents and one invoice can be paid by several transactions. A transaction is `matched` when linked amounts equal its absolute amount; linked total may never exceed it.
 - **Suggestions** (user always confirms; no automatic matching in this phase), ranked: invoice number (company prefix) found in the description; amount equals the open amount of an invoice; counterparty IBAN known on a client (`clients.iban`, learned from earlier confirmed links); counterparty name resembles client or supplier; for outgoing, an unlinked document with the same amount within ± 14 days.
 - Unlink is allowed: archives the link and its payment, audit-logged; imported transactions themselves are never edited.
-- Roles: beheerder and boekhouder; medewerker can upload documents but not import or link.
+- Roles: beheerder and medewerker import, link and ignore. The boekhouder is read-only (as everywhere): sees all bank pages and downloads the monthly export.
 
 **Screens**
 
@@ -241,5 +242,5 @@ Goal: every bank transaction is matched to a sales invoice, a purchase document,
 **Settled for phase 7**
 
 - Monthly export: a plain zip (no accounting-package specific CSV).
-- Transactions are imported from 1 January 2026 onward; existing manual payments are linked, not duplicated.
+- Start fresh: transactions are imported from 1 January 2027 onward (no back-import).
 - One ING account per company for now; the model allows more.
