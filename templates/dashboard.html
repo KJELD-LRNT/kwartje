@@ -57,7 +57,7 @@
   </article>
 </div>
 
-<p class="section-title">Geld</p>
+<p class="section-title">Bank</p>
 <div class="grid totals">
   <article><small class="muted">Te factureren</small><p class="big">{{ st.unbilled_cents|amount }}</p><small>{{ st.unbilled_minutes|duration }} uur bij {{ st.unbilled_clients }} klant(en) · <a href="/te-factureren">factuur maken</a></small></article>
   <article><small class="muted">Openstaande facturen</small><p class="big">{{ st.invoices.open_cents|amount }}</p><small>{{ st.invoices.open_count }} factuur/facturen · <a href="/facturen?status=open">bekijken</a></small></article>
