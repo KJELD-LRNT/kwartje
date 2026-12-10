@@ -177,7 +177,7 @@ Goal: every bank transaction is matched to a sales invoice, a purchase document,
 
 **Matching**
 
-- **Incoming (+) → sales invoice or credit note.** Linking creates a `payments` row (method `bank`, date = booking date, amount = linked amount), so invoice status, ageing and reminders follow automatically. Negative amounts (refunds) link to credit notes.
+- **Incoming (+) → sales invoice or credit note.** Linking creates a `payments` row (method `bank`, date = booking date, amount = linked amount), so invoice status, ageing and reminders follow automatically. If the invoice already has a matching manual payment (same amount, date within ± 7 days, not yet linked), the link attaches to that payment instead of creating a duplicate. This matters for the back-import from 1 January, when many payments were already entered by hand. Negative amounts (refunds) link to credit notes.
 - **Outgoing (−) → purchase invoice or receipt** from the document store, or upload a new document from the transaction (mobile camera upload page reused), prefilled with date, supplier and amount.
 - **Ignore with reason:** *bankkosten*, *belasting*, *privé*, *eigen rekening*, *anders* (free text). Ignored transactions are listed in the monthly export.
 - Split: one transaction can link to several invoices/documents and one invoice can be paid by several transactions. A transaction is `matched` when linked amounts equal its absolute amount; linked total may never exceed it.
@@ -189,6 +189,11 @@ Goal: every bank transaction is matched to a sales invoice, a purchase document,
 
 - Menu *Bank*: *Importeren*, *Transacties* (filters: *nog te koppelen* (default), gekoppeld, genegeerd, month, in/out, search), per-transaction htmx panel with suggestions, search, upload and ignore.
 - Dashboard: count of unmatched transactions and *uitgaven zonder document* in the current quarter.
+- **Import tracker** per bank account, on the *Bank* page and the dashboard: *Laatste import: 3 dagen geleden (t/m 30-11-2026)*, with a coloured status based on the last booking date covered (`period_to` of the latest import), matching the monthly routine:
+  - **groen**: the previous calendar month is fully imported (`period_to` ≥ last day of the previous month);
+  - **oranje**: the previous month is not in yet, but we are within the first 15 days of the current month;
+  - **rood**: otherwise (a month or more missing), or never imported.
+  Next to it the number of transactions still to match. Thresholds are constants in code, not settings.
 
 **Monthly export for the accountant**
 
@@ -233,7 +238,8 @@ Goal: every bank transaction is matched to a sales invoice, a purchase document,
 - Offsite backup target, and who holds the restic key besides the beheerder?
 - Import existing data (clients, hours, open invoices) at the start?
 
-**Open for phase 7**
+**Settled for phase 7**
 
-- Which format does the accountant want for the monthly export (plain zip, or a CSV matching Moneybird / e-Boekhouden / Twinfield)?
-- From which month should transactions be imported (history back to the start of the year, or from now on)?
+- Monthly export: a plain zip (no accounting-package specific CSV).
+- Transactions are imported from 1 January 2026 onward; existing manual payments are linked, not duplicated.
+- One ING account per company for now; the model allows more.
