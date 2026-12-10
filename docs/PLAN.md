@@ -12,9 +12,10 @@ Web app written in Rust, self-hosted (for example in a Proxmox LXC). A small tea
 - Invoices generated from hours (and km), payment tracking, reminders, credit notes
 - Kilometerregistratie (mileage log)
 - Document store: generated sales invoices + uploaded purchase invoices and receipts
+- Bank statement import (CAMT.053 files) and matching transactions to invoices and documents, with a monthly export for the accountant (phase 7)
 - CSV export of all data + a fixed backup path
 
-**Out of scope:** double-entry bookkeeping, ledger, bank integration, BTW-aangifte filing, client portal, native mobile app, accountant login, foreign clients. Clients are Dutch only, so invoices are Dutch only, in euros, with no EU/ICP rules.
+**Out of scope:** double-entry bookkeeping, ledger, live bank integration (PSD2/API; importing downloaded statement files is in scope), BTW-aangifte filing, client portal, native mobile app, accountant login, foreign clients. Clients are Dutch only, so invoices are Dutch only, in euros, with no EU/ICP rules.
 
 ## 2. Technical setup
 
@@ -80,6 +81,10 @@ Almost every table hangs off `companies`, so one install serves several companie
 | `reminders` | invoice_id, level (1 / 2 / final), sent_at | |
 | `documents` | company_id, kind (sales_invoice / purchase_invoice / receipt / other), file_path, sha256, original_name, mime, size, doc_date, supplier?, amount_cents?, vat_cents?, invoice_id?, client_id? | Files on disk, metadata in DB |
 | `audit_log` | user_id, table_name, row_id, action, at, diff_json | |
+| `bank_accounts` | company_id, iban, name, archived_at | Phase 7; IBAN unique per company |
+| `bank_imports` | company_id, bank_account_id, document_id (original file), period_from, period_to, opening_balance_cents, closing_balance_cents, tx_new, tx_duplicate | Phase 7; one row per uploaded statement file |
+| `bank_transactions` | company_id, bank_account_id, bank_import_id, booking_date, value_date, amount_cents (signed: + received, − paid), counterparty_name, counterparty_iban, description, end_to_end_id, bank_reference, dedup_key, status (open / matched / ignored), ignore_reason?, batch_details_json? | Phase 7; imported fields immutable; `dedup_key` unique per account |
+| `bank_links` | company_id, bank_transaction_id, invoice_id?, document_id?, payment_id?, amount_cents, archived_at | Phase 7; exactly one of invoice / document; unlinking archives the link (and its payment) |
 
 Invoice status is derived: `concept` → `verzonden` → `deels betaald` / `betaald`; `vervallen` (overdue) = sent + past due date + not fully paid. Mistakes on an issued invoice are fixed with a credit note (`creditfactuur`), never by editing.
 
@@ -134,6 +139,8 @@ Rounding per company (e.g. each entry rounded up to 15 minutes), applied when bu
 
 **Document store:** sales invoice PDFs stored automatically; upload purchase invoices and receipts (PDF/JPG/PNG, mobile-friendly upload page with camera); path `documents/<company_id>/<year>/<kind>/<id>_<name>`; SHA-256 for integrity and duplicates; 7-year retention, no hard deletes.
 
+**Bank (phase 7):** see section 7a.
+
 **Later (phase 6):** quotes (`offertes`) → invoice, recurring invoices, quarterly BTW summary (VAT charged minus VAT on purchase documents) as a helper for the aangifte.
 
 ## 7. CSV export and backup
@@ -156,6 +163,47 @@ Rounding per company (e.g. each entry rounded up to 15 minutes), applied when bu
 
 **Restore:** `kwartje restore <backup-folder>` — stop service, swap in `app.db` + `documents/`, start. Test quarterly in a throwaway LXC.
 
+## 7a. Bank statements and matching (phase 7)
+
+Goal: every bank transaction is matched to a sales invoice, a purchase document, or explicitly marked as needing none, so a month can be handed to the accountant complete. This is not bookkeeping: no ledger, no categories beyond the ignore reason.
+
+**Import**
+
+- Format: **CAMT.053** (`camt.053.001.02`, ING: *Af- en bijschrijvingen downloaden* → CAMT053 → *CAMT053 XML*). The variant *with batch details* is also accepted: a batch entry stays one transaction, its details are kept in `batch_details_json` for display. Accept a single `.xml` or a `.zip` with several. MT940 and bank CSV: not now.
+- The account IBAN in the file must match a `bank_account` of the active company, otherwise the import is refused (no cross-company leaks).
+- Duplicates: `dedup_key` = bank reference (`AcctSvcrRef`) when present, else SHA-256 of account + booking date + amount + counterparty IBAN + description + sequence within the file. Overlapping periods and re-imports are safe; the result shows *x nieuw, y al aanwezig*.
+- Balance check: opening balance must equal the closing balance of the previous import for that account; a gap shows a warning (*ontbrekende periode*).
+- The original file is stored in the document store (kind `other`) and linked from `bank_imports`.
+
+**Matching**
+
+- **Incoming (+) → sales invoice or credit note.** Linking creates a `payments` row (method `bank`, date = booking date, amount = linked amount), so invoice status, ageing and reminders follow automatically. Negative amounts (refunds) link to credit notes.
+- **Outgoing (−) → purchase invoice or receipt** from the document store, or upload a new document from the transaction (mobile camera upload page reused), prefilled with date, supplier and amount.
+- **Ignore with reason:** *bankkosten*, *belasting*, *privé*, *eigen rekening*, *anders* (free text). Ignored transactions are listed in the monthly export.
+- Split: one transaction can link to several invoices/documents and one invoice can be paid by several transactions. A transaction is `matched` when linked amounts equal its absolute amount; linked total may never exceed it.
+- **Suggestions** (user always confirms; no automatic matching in this phase), ranked: invoice number (company prefix) found in the description; amount equals the open amount of an invoice; counterparty IBAN known on a client (`clients.iban`, learned from earlier confirmed links); counterparty name resembles client or supplier; for outgoing, an unlinked document with the same amount within ± 14 days.
+- Unlink is allowed: archives the link and its payment, audit-logged; imported transactions themselves are never edited.
+- Roles: beheerder and boekhouder; medewerker can upload documents but not import or link.
+
+**Screens**
+
+- Menu *Bank*: *Importeren*, *Transacties* (filters: *nog te koppelen* (default), gekoppeld, genegeerd, month, in/out, search), per-transaction htmx panel with suggestions, search, upload and ignore.
+- Dashboard: count of unmatched transactions and *uitgaven zonder document* in the current quarter.
+
+**Monthly export for the accountant**
+
+- *Bank → Maand exporteren* (company + month) → zip:
+  - `transacties.csv` (Dutch headers, `;`, BOM): datum, bedrag, tegenpartij, IBAN, omschrijving, status, gekoppelde factuur/document (filename), reden;
+  - `verkoop/` sales invoice and credit note PDFs linked in that month;
+  - `inkoop/` linked purchase invoices and receipts, named `jjjj-mm-dd_Leverancier_bedrag.ext`;
+  - the original CAMT file(s);
+  - `overzicht.csv`: totals in/out, opening and closing balance, and the list of still unmatched transactions.
+- Optional: mark a month *aangeleverd*; changes in that month afterwards show a warning (*na aanlevering gewijzigd*) so the accountant can be sent an update.
+
+**Rules carried over:** all new tables in `export.rs` and the backup manifest; audit log on every insert/update/archive; money in cents; every query scoped by `company_id`; no real bank files in the repo (tests use a fake CAMT fixture modelled on ING's public sample files).
+
+**Tests:** unit tests for the CAMT parser (plain + batch variant), dedup key, balance continuity and suggestion ranking; integration tests for import (incl. wrong-company IBAN), link → payment → invoice status, split payments, unlink, and the monthly zip contents.
+
 ## 8. Build plan
 
 1. **Foundation.** Gate: login works and `kwartje backup` produces a correct backup folder.
@@ -169,6 +217,11 @@ Rounding per company (e.g. each entry rounded up to 15 minutes), applied when bu
 4. **Invoices + payments.** Gate: first real invoice sent and its payment registered.
 5. **Document store.** Gate: one quarter of purchase invoices uploaded and findable.
 6. **Hardening and extras.** Restore test, dashboard, quotes, recurring invoices, BTW summary.
+7. **Bank statements and matching.** Gate: one full month of ING transactions imported, every transaction matched or ignored, and the monthly zip accepted by the accountant.
+   - Migration (bank tables, `clients.iban`), CAMT.053 parser + fixture, import page with dedup and balance check
+   - Transaction list + link/unlink/ignore, payment creation, upload-from-transaction
+   - Suggestions
+   - Monthly export zip, *aangeleverd* marker, dashboard counters
 
 ## 9. Open questions (settled before phase 4)
 
@@ -179,3 +232,8 @@ Rounding per company (e.g. each entry rounded up to 15 minutes), applied when bu
 - Who does bookkeeping/aangifte (accountant, Moneybird, e-Boekhouden)? Decides the export format.
 - Offsite backup target, and who holds the restic key besides the beheerder?
 - Import existing data (clients, hours, open invoices) at the start?
+
+**Open for phase 7**
+
+- Which format does the accountant want for the monthly export (plain zip, or a CSV matching Moneybird / e-Boekhouden / Twinfield)?
+- From which month should transactions be imported (history back to the start of the year, or from now on)?
