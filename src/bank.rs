@@ -570,18 +570,11 @@ pub enum Freshness {
 }
 
 impl Freshness {
-    pub fn css(self) -> &'static str {
-        match self {
-            Freshness::Groen => "groen",
-            Freshness::Oranje => "oranje",
-            Freshness::Rood => "rood",
-        }
-    }
     pub fn label(self) -> &'static str {
         match self {
-            Freshness::Groen => "Bij",
+            Freshness::Groen => "Bijgewerkt",
             Freshness::Oranje => "Vorige maand nog importeren",
-            Freshness::Rood => "Achter",
+            Freshness::Rood => "Achterstand",
         }
     }
 }

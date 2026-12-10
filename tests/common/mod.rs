@@ -32,6 +32,8 @@ pub struct Resp {
     pub location: Option<String>,
     pub headers: axum::http::HeaderMap,
     pub body: String,
+    /// The raw body (for downloads).
+    pub bytes: Vec<u8>,
 }
 
 impl TestApp {
@@ -113,6 +115,7 @@ impl TestApp {
             location,
             headers,
             body,
+            bytes: bytes.to_vec(),
         }
     }
 

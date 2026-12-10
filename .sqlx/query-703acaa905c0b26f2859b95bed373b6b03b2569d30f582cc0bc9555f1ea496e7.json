@@ -1,0 +1,141 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT l.id AS \"id!\", l.bank_transaction_id, l.invoice_id, l.document_id, l.payment_id,\n                  l.payment_created AS \"payment_created: bool\", l.amount_cents, l.archived_at,\n                  l.created_at,\n                  COALESCE(i.number, d.supplier, d.description, d.original_name, '') AS \"label!: String\",\n                  t.booking_date\n           FROM bank_links l\n           JOIN bank_transactions t ON t.id = l.bank_transaction_id\n           LEFT JOIN invoices i ON i.id = l.invoice_id\n           LEFT JOIN documents d ON d.id = l.document_id\n           WHERE l.bank_transaction_id = ? AND l.archived_at IS NULL\n           ORDER BY l.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "bank_links",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "bank_transaction_id",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "bank_links",
+            "name": "bank_transaction_id"
+          }
+        }
+      },
+      {
+        "name": "invoice_id",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "bank_links",
+            "name": "invoice_id"
+          }
+        }
+      },
+      {
+        "name": "document_id",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "bank_links",
+            "name": "document_id"
+          }
+        }
+      },
+      {
+        "name": "payment_id",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "bank_links",
+            "name": "payment_id"
+          }
+        }
+      },
+      {
+        "name": "payment_created: bool",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "bank_links",
+            "name": "payment_created"
+          }
+        }
+      },
+      {
+        "name": "amount_cents",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "bank_links",
+            "name": "amount_cents"
+          }
+        }
+      },
+      {
+        "name": "archived_at",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "bank_links",
+            "name": "archived_at"
+          }
+        }
+      },
+      {
+        "name": "created_at",
+        "ordinal": 8,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "bank_links",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "name": "label!: String",
+        "ordinal": 9,
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "name": "booking_date",
+        "ordinal": 10,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "bank_transactions",
+            "name": "booking_date"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "703acaa905c0b26f2859b95bed373b6b03b2569d30f582cc0bc9555f1ea496e7"
+}

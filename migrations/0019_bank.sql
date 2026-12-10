@@ -76,6 +76,9 @@ CREATE TABLE bank_links (
     invoice_id           INTEGER,
     document_id          INTEGER,
     payment_id           INTEGER REFERENCES payments(id),
+    -- 1 when linking created the payment (unlinking archives it too); 0 when
+    -- the link was attached to a payment entered by hand.
+    payment_created      INTEGER NOT NULL DEFAULT 0 CHECK (payment_created IN (0, 1)),
     amount_cents         INTEGER NOT NULL CHECK (amount_cents > 0),
     archived_at          TEXT,
     created_at           TEXT    NOT NULL,
@@ -154,7 +157,8 @@ CREATE TRIGGER bank_links_immutable BEFORE UPDATE ON bank_links
 WHEN NEW.company_id IS NOT OLD.company_id
   OR NEW.bank_transaction_id IS NOT OLD.bank_transaction_id
   OR NEW.invoice_id IS NOT OLD.invoice_id OR NEW.document_id IS NOT OLD.document_id
-  OR NEW.payment_id IS NOT OLD.payment_id OR NEW.amount_cents IS NOT OLD.amount_cents
+  OR NEW.payment_id IS NOT OLD.payment_id OR NEW.payment_created IS NOT OLD.payment_created
+  OR NEW.amount_cents IS NOT OLD.amount_cents
 BEGIN
     SELECT RAISE(ABORT, 'bank_links: only archived_at may change');
 END;

@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT period_to, closing_balance_cents FROM bank_imports\n           WHERE bank_account_id = ? AND period_to < ?\n           ORDER BY period_to DESC, id DESC LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "period_to",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "bank_imports",
+            "name": "period_to"
+          }
+        }
+      },
+      {
+        "name": "closing_balance_cents",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "bank_imports",
+            "name": "closing_balance_cents"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "086ebf6c7548a06f1528116229b55f7e4c9202fc9ec9a059ca228048e78882c8"
+}

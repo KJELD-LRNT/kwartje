@@ -14,6 +14,9 @@
   {% endmatch %}
   <small class="muted">Bewaren tot {{ d.retain_until() }}</small>
 </div>
+{% if !bank_links.is_empty() %}
+<p class="muted">{% for k in bank_links %}Gekoppeld aan <a href="/bank/transacties/{{ k.bank_transaction_id }}">banktransactie van {{ k.booking_date|date }}</a> ({{ k.amount_cents|amount }}, {{ k.label }}){% if !loop.last %}<br>{% endif %}{% endfor %}</p>
+{% endif %}
 <div class="doc-preview">
   {% if d.is_image() %}<img src="/documenten/{{ d.id }}/bestand" alt="{{ d.original_name }}">
   {% else %}<iframe src="/documenten/{{ d.id }}/bestand" title="{{ d.original_name }}"></iframe>{% endif %}

@@ -33,6 +33,8 @@ pub struct Stats {
     pub btw_quarter: u8,
     pub recurring_drafts: i64,
     pub open_quotes: usize,
+    pub bank: Vec<super::bank::Tracker>,
+    pub without_document: i64,
 }
 
 /// Hours this year per user (everyone, this company).
@@ -163,6 +165,9 @@ async fn dashboard(
         invoices: super::invoices::list::summary_for(&st.pool, company.id).await?,
         quarter_docs: qdocs.iter().filter(|d| !d.is_generated()).count(),
         quarter_missing: qdocs.iter().filter(|d| d.missing_amounts()).count(),
+        bank: super::bank::trackers(&st.pool, company.id, today).await?,
+        without_document: super::bank::count_without_document(&st.pool, company.id, qfrom, qto)
+            .await?,
         quarter_label: format!("Q{} {}", crate::documents::quarter_of(today), today.year()),
     };
     Ok(DashboardPage {

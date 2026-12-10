@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO bank_transactions (company_id, bank_account_id, bank_import_id, booking_date,\n                 value_date, amount_cents, counterparty_name, counterparty_iban, description,\n                 end_to_end_id, bank_reference, dedup_key, batch_details_json,\n                 created_at, updated_at, created_by)\n             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)\n             ON CONFLICT (bank_account_id, dedup_key) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 16
+    },
+    "nullable": []
+  },
+  "hash": "a9b218d5d25a6779339da5abaaa1a1a9d534f873adeaca43d552f29d957c6541"
+}

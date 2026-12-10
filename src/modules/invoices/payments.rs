@@ -170,6 +170,24 @@ pub async fn archive(
         return Err(AppError::NotFound);
     }
     audit::record_archive(&mut tx, Some(user.id), "payments", pid, None, Some(&now)).await?;
+    // A bank transaction linked to this payment is open again.
+    let links = sqlx::query_scalar!(
+        r#"SELECT id AS "id!" FROM bank_links WHERE payment_id = ? AND archived_at IS NULL"#,
+        pid
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    for lid in links {
+        sqlx::query!(
+            "UPDATE bank_links SET archived_at = ?, updated_at = ? WHERE id = ?",
+            now,
+            now,
+            lid
+        )
+        .execute(&mut *tx)
+        .await?;
+        audit::record_archive(&mut tx, Some(user.id), "bank_links", lid, None, Some(&now)).await?;
+    }
     tx.commit().await?;
     flash::ok(&session, "Betaling verwijderd (bewaard in het archief).").await?;
     Ok(redirect(&format!("/facturen/{id}")))

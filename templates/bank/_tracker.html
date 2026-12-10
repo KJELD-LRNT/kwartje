@@ -1,0 +1,12 @@
+{% for tr in trackers %}
+<article class="{{ tr.card_css() }} bank-tracker">
+  <small class="muted">Bankimport{% if !tr.iban.is_empty() %} · {{ tr.iban }}{% endif %}</small>
+  <p class="big"><span class="status {{ tr.badge_css() }}">{{ tr.label() }}</span></p>
+  {% if let Some(t) = tr.last_to %}
+  <small>Laatste import: {{ tr.ago }} (t/m {{ t|date }})</small>
+  {% else %}
+  <small>Nog nooit geïmporteerd</small>
+  {% endif %}
+  <small>{% if tr.to_match > 0 %}<a href="/bank">{{ tr.to_match }} nog te koppelen</a>{% else %}Alles gekoppeld{% endif %}{% if l.can_edit() %} · <a href="/bank/importeren">Importeren</a>{% endif %}</small>
+</article>
+{% endfor %}

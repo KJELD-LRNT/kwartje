@@ -30,6 +30,14 @@
     <p class="big">{{ st.quarter_docs }}</p>
     <small>{% if st.quarter_missing > 0 %}<span class="bad">{{ st.quarter_missing }} zonder bedrag</span> · {% endif %}<a href="/documenten/nieuw">uploaden</a></small>
   </article>
+  {% let trackers = st.bank %}{% include "bank/_tracker.html" %}
+  {% if st.without_document > 0 %}
+  <article class="attention">
+    <small class="muted">Uitgaven zonder document {{ st.quarter_label }}</small>
+    <p class="big">{{ st.without_document }}</p>
+    <small><a href="/bank?richting=uit">bon of factuur koppelen</a></small>
+  </article>
+  {% endif %}
   <article{% if st.open_quotes > 0 %} class="attention"{% endif %}>
     <small class="muted">Offertes zonder antwoord</small>
     <p class="big">{{ st.open_quotes }}</p>

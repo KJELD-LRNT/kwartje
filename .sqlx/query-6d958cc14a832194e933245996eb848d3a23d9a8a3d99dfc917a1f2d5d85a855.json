@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO bank_months (company_id, month, delivered_at, delivered_by, created_at, updated_at)\n                 VALUES (?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "6d958cc14a832194e933245996eb848d3a23d9a8a3d99dfc917a1f2d5d85a855"
+}

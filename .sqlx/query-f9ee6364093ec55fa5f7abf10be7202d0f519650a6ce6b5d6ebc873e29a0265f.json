@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT opening_balance_cents FROM bank_imports WHERE company_id = ? AND period_from = ?\n         ORDER BY id LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "opening_balance_cents",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "bank_imports",
+            "name": "opening_balance_cents"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "f9ee6364093ec55fa5f7abf10be7202d0f519650a6ce6b5d6ebc873e29a0265f"
+}

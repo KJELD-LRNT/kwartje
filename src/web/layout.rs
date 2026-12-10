@@ -68,6 +68,7 @@ impl Layout {
             ("/offertes", "offertes"),
             ("/terugkerend", "terugkerend"),
             ("/documenten", "documenten"),
+            ("/bank", "bank"),
             ("/btw", "btw"),
         ];
         if self.path == "/" {

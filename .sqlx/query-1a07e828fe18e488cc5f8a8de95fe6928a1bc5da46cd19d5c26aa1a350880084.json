@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT file_path, original_name FROM bank_imports\n         WHERE company_id = ? AND period_from <= ? AND period_to >= ? ORDER BY id",
+  "describe": {
+    "columns": [
+      {
+        "name": "file_path",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "bank_imports",
+            "name": "file_path"
+          }
+        }
+      },
+      {
+        "name": "original_name",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "bank_imports",
+            "name": "original_name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "1a07e828fe18e488cc5f8a8de95fe6928a1bc5da46cd19d5c26aa1a350880084"
+}

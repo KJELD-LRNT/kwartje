@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT closing_balance_cents FROM bank_imports WHERE company_id = ? AND period_to = ?\n         ORDER BY id DESC LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "closing_balance_cents",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "bank_imports",
+            "name": "closing_balance_cents"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "f1c87e74d3d43bb2f6b61def8d2014e1953660638605633da707b6f4a7362a92"
+}

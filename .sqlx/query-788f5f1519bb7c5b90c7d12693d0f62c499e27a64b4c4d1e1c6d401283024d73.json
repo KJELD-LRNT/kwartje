@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO bank_accounts (company_id, iban, name, created_at, updated_at, created_by)\n         VALUES (?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "788f5f1519bb7c5b90c7d12693d0f62c499e27a64b4c4d1e1c6d401283024d73"
+}

@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT delivered_at FROM bank_months WHERE company_id = ? AND month = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "delivered_at",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "bank_months",
+            "name": "delivered_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "35f6485997341a6943c60c4bc0724647700960498a9e380b7b88915e4b2715e3"
+}

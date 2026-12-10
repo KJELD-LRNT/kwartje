@@ -634,6 +634,7 @@ pub const TABLES: &[ExportTable] = &[
             col("invoice_id", "Factuur (ID)", Int),
             col("document_id", "Document (ID)", Int),
             col("payment_id", "Betaling (ID)", Int),
+            col("payment_created", "Betaling aangemaakt bij koppelen", Bool),
             col("amount_cents", "Bedrag", Money),
             col("archived_at", "Gearchiveerd op", Timestamp),
             col("created_at", "Aangemaakt op", Timestamp),
