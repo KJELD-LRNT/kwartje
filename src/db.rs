@@ -465,6 +465,54 @@ mod tests {
         assert!((parts[0], parts[1]) > (3, 46), "{v}");
     }
 
+    #[tokio::test]
+    async fn bank_rows_are_kept_and_imported_fields_immutable() {
+        let pool = connect_memory().await.unwrap();
+        migrate(&pool).await.unwrap();
+        let x = |sql: &'static str| {
+            let pool = pool.clone();
+            async move { sqlx::query(sql).execute(&pool).await }
+        };
+        x("INSERT INTO companies (id, name, invoice_prefix, created_at, updated_at) VALUES (1, 'A', 'A', 't', 't'), (2, 'B', 'B', 't', 't')").await.unwrap();
+        x("INSERT INTO clients (id, company_id, name, created_at, updated_at) VALUES (1, 1, 'K', 't', 't')").await.unwrap();
+        x("INSERT INTO invoices (id, company_id, client_id, period_from, period_to, created_at, updated_at) VALUES (1, 1, 1, 'a', 'b', 't', 't')").await.unwrap();
+        x("INSERT INTO bank_accounts (id, company_id, iban, created_at, updated_at) VALUES (1, 1, 'NL91ABNA0417164300', 't', 't')").await.unwrap();
+        x("INSERT INTO bank_imports (id, company_id, bank_account_id, file_path, sha256, original_name, period_from, period_to, created_at, updated_at) VALUES (1, 1, 1, 'f', 's', 'o', '2027-01-01', '2027-01-31', 't', 't')").await.unwrap();
+        x("INSERT INTO bank_transactions (id, company_id, bank_account_id, bank_import_id, booking_date, amount_cents, dedup_key, created_at, updated_at) VALUES (1, 1, 1, 1, '2027-01-05', 12100, 'k1', 't', 't')").await.unwrap();
+        // same key on the same account: refused
+        assert!(x("INSERT INTO bank_transactions (company_id, bank_account_id, bank_import_id, booking_date, amount_cents, dedup_key, created_at, updated_at) VALUES (1, 1, 1, '2027-01-06', 1, 'k1', 't', 't')").await.is_err());
+        // a link to another company's transaction: refused by the foreign key
+        assert!(x("INSERT INTO bank_links (company_id, bank_transaction_id, invoice_id, amount_cents, created_at, updated_at) VALUES (2, 1, 1, 100, 't', 't')").await.is_err());
+        // exactly one target
+        assert!(x("INSERT INTO bank_links (company_id, bank_transaction_id, amount_cents, created_at, updated_at) VALUES (1, 1, 100, 't', 't')").await.is_err());
+        x("INSERT INTO bank_links (id, company_id, bank_transaction_id, invoice_id, amount_cents, created_at, updated_at) VALUES (1, 1, 1, 1, 12100, 't', 't')").await.unwrap();
+        assert!(
+            x("UPDATE bank_transactions SET amount_cents = 1 WHERE id = 1")
+                .await
+                .is_err()
+        );
+        assert!(
+            x("UPDATE bank_imports SET period_to = '2027-02-28' WHERE id = 1")
+                .await
+                .is_err()
+        );
+        assert!(x("UPDATE bank_links SET amount_cents = 1 WHERE id = 1")
+            .await
+            .is_err());
+        x("UPDATE bank_transactions SET ignored_reason = 'bankkosten', ignored_at = 'nu' WHERE id = 1").await.unwrap();
+        x("UPDATE bank_links SET archived_at = 'nu' WHERE id = 1")
+            .await
+            .unwrap();
+        for sql in [
+            "DELETE FROM bank_links",
+            "DELETE FROM bank_transactions",
+            "DELETE FROM bank_imports",
+            "DELETE FROM bank_accounts",
+        ] {
+            assert!(x(sql).await.is_err(), "{sql}");
+        }
+    }
+
     #[test]
     fn timestamp_format() {
         let t = time::macros::datetime!(2026-11-25 10:00:00.123 UTC);
