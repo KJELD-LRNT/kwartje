@@ -13,6 +13,7 @@ Web app written in Rust, self-hosted (for example in a Proxmox LXC). A small tea
 - Kilometerregistratie (mileage log)
 - Document store: generated sales invoices + uploaded purchase invoices and receipts
 - Bank statement import (CAMT.053 files) and matching transactions to invoices and documents, with a monthly export for the accountant (phase 7)
+- Reports (Rapportage): invoiced revenue, hours, kilometers and a per-client year overview, each with a chart, a table and CSV download (phase 8)
 - CSV export of all data + a fixed backup path
 
 **Out of scope:** double-entry bookkeeping, ledger, live bank integration (PSD2/API; importing downloaded statement files is in scope), BTW-aangifte filing, client portal, native mobile app, accountant login, foreign clients. Clients are Dutch only, so invoices are Dutch only, in euros, with no EU/ICP rules.
@@ -210,6 +211,19 @@ Goal: every bank transaction is matched to a sales invoice, a purchase document,
 
 **Tests:** unit tests for the CAMT parser (plain + batch variant), dedup key, balance continuity and suggestion ranking; integration tests for import (incl. wrong-company IBAN), link → payment → invoice status, split payments, unlink, and the monthly zip contents.
 
+## 7b. Reports (Rapportage, phase 8)
+
+A separate menu item *Rapportage* (Boekhouding group). Read-only: no tables, no migrations, nothing to audit; every query scoped by `company_id`. The boekhouder sees everything and can download the CSVs.
+
+Every report has the same shape: year picker (+ view choice) on one row, four key figures, one chart (server-rendered SVG, no JS, hover via `<title>`), a table with the same numbers, and **Exporteer CSV** (`;`, Dutch headers, same rows as the table).
+
+- **Facturen** (per klant / maand / kwartaal / jaar): issued invoices only, bucketed on issue date. *Gefactureerd* is **excl. btw** (`subtotal_cents`); credit notes count negative in their own month. *Nog te ontvangen* is the open amount **incl. btw** (the money still to come in), using the same status logic as the invoice list. Previous year shown as a dot per bar (can be turned off); key figure compares with the same period last year.
+- **Uren** (per maand / klant / taak / medewerker): billable (has a tariff snapshot, € 0 included) vs not billable; value = minutes × snapshot price; *effectief uurtarief* = value of billable hours ÷ all hours; *nog niet gefactureerd* = billable value not yet on an invoice.
+- **Kilometers** (per maand / voertuig / klant): business vs private km of this company, allowance (business km in a private car × the year's rate), km charged to clients. Odometer reconciliation stays on *Kilometers {jaar}*; the report links to it.
+- **Klanten** (one year): one row per client with invoiced (excl. btw), share %, invoices, hours, value of hours, effective rate, business km, average days to payment (last payment − issue date, fully paid invoices only) and open amount (incl. btw). Sortable.
+
+BTW gets no report (the BTW summary is an estimate and stays on its own page). Bank in/out and payment behaviour reports come later, once there is bank data.
+
 ## 8. Build plan
 
 1. **Foundation.** Gate: login works and `kwartje backup` produces a correct backup folder.
@@ -228,6 +242,9 @@ Goal: every bank transaction is matched to a sales invoice, a purchase document,
    - Transaction list + link/unlink/ignore, payment creation, upload-from-transaction
    - Suggestions
    - Monthly export zip, *aangeleverd* marker, dashboard counters
+8. **Reports.** Gate: a month into 2027 the Facturen report matches the invoice list and the open amount matches the dashboard.
+   - `src/report.rs` (buckets, chart geometry), SVG partial, *Rapportage* nav
+   - Facturen, Uren, Kilometers, Klanten + CSV
 
 ## 9. Open questions (settled before phase 4)
 
