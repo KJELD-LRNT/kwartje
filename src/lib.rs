@@ -3,6 +3,7 @@
 pub mod audit;
 pub mod auth;
 pub mod backup;
+pub mod bank;
 pub mod btw;
 pub mod cli;
 pub mod config;
@@ -17,6 +18,7 @@ pub mod modules;
 pub mod money;
 pub mod pdf;
 pub mod recurring;
+pub mod report;
 pub mod restore_test;
 pub mod security_log;
 pub mod seed;

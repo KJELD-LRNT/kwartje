@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE payments SET archived_at = ?, updated_at = ? WHERE id = ? AND archived_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "50861d0af7528584b9863be4befac73bca4e819dbd0bae1984e0fd5f31d59202"
+}

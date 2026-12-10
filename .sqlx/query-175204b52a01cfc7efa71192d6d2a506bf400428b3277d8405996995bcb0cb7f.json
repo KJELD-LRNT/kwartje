@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE clients SET iban = ?, updated_at = ? WHERE id = ? AND company_id = ? AND iban = ''",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "175204b52a01cfc7efa71192d6d2a506bf400428b3277d8405996995bcb0cb7f"
+}

@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT COUNT(*) AS \"n!: i64\" FROM bank_transactions t\n           WHERE t.company_id = ? AND t.ignored_at IS NULL\n             AND ABS(t.amount_cents) > COALESCE((SELECT SUM(l.amount_cents) FROM bank_links l\n                  WHERE l.bank_transaction_id = t.id AND l.archived_at IS NULL), 0)",
+  "describe": {
+    "columns": [
+      {
+        "name": "n!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a90f08a9bfebbe70f981586ce656f56183ff73fed36f2c172234861c4bb41212"
+}

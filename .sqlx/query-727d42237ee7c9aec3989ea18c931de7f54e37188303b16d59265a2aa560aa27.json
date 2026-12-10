@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT DISTINCT u.id AS \"id!\", u.name FROM time_entries te JOIN users u ON u.id = te.user_id\n           WHERE te.company_id = ? AND te.archived_at IS NULL AND te.date BETWEEN ? AND ?\n           ORDER BY u.name",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "name",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "727d42237ee7c9aec3989ea18c931de7f54e37188303b16d59265a2aa560aa27"
+}

@@ -700,6 +700,7 @@ struct ShowPage {
     clients: Vec<ClientOption>,
     suppliers: Vec<String>,
     kinds: Vec<(&'static str, &'static str)>,
+    bank_links: Vec<super::bank::Link>,
 }
 
 impl ShowPage {
@@ -736,6 +737,7 @@ async fn render_show(
         None => None,
     };
     Ok(ShowPage {
+        bank_links: super::bank::links_to(&st.pool, company_id, None, Some(d.id)).await?,
         intact: check_file(&st.cfg.data_dir, &d),
         f: f.unwrap_or_else(|| MetaForm::from_doc(&d)),
         errors,

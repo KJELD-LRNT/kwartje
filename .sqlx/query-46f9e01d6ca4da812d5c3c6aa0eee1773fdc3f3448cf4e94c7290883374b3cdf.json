@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE bank_imports SET tx_new = ?, tx_duplicate = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "46f9e01d6ca4da812d5c3c6aa0eee1773fdc3f3448cf4e94c7290883374b3cdf"
+}

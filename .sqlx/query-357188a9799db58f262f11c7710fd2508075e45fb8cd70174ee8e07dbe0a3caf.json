@@ -1,0 +1,88 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT d.id AS \"id!\", d.doc_date, d.kind, COALESCE(d.supplier, '') AS \"supplier!: String\",\n                  d.description, d.amount_cents,\n                  COALESCE((SELECT SUM(l.amount_cents) FROM bank_links l\n                            WHERE l.document_id = d.id AND l.archived_at IS NULL), 0) AS \"linked!: i64\"\n           FROM documents d\n           WHERE d.company_id = ? AND d.archived_at IS NULL\n             AND d.kind IN ('purchase_invoice', 'receipt', 'contract', 'other')\n           ORDER BY d.doc_date DESC, d.id DESC",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "doc_date",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "doc_date"
+          }
+        }
+      },
+      {
+        "name": "kind",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "name": "supplier!: String",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "name": "description",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "name": "amount_cents",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "amount_cents"
+          }
+        }
+      },
+      {
+        "name": "linked!: i64",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "357188a9799db58f262f11c7710fd2508075e45fb8cd70174ee8e07dbe0a3caf"
+}

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO payments (invoice_id, date, amount_cents, method, note, created_at, updated_at, created_by)\n                 VALUES (?, ?, ?, 'bank', ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": []
+  },
+  "hash": "a4ce30aeb39489f4ba647f31ca9b2ad57d7e90197b5cf042728c5dd8ef616f0e"
+}

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE bank_months SET delivered_at = ?, delivered_by = ?, updated_at = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "758a3224998ae0041be36addd36ddf8d45f0fc0d4a0bd26794916df00e8c412f"
+}

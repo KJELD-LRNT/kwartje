@@ -2,6 +2,7 @@
 
 pub mod account;
 pub mod audit_view;
+pub mod bank;
 pub mod btw;
 pub mod clients;
 pub mod companies;
@@ -14,6 +15,7 @@ pub mod mileage_rates;
 pub mod projects;
 pub mod quotes;
 pub mod recurring;
+pub mod reports;
 pub mod routes;
 pub mod security_view;
 pub mod tariffs;
@@ -48,6 +50,8 @@ pub fn router() -> Router<AppState> {
         .merge(trips::router())
         .merge(invoices::router())
         .merge(documents::router())
+        .merge(bank::router())
+        .merge(reports::router())
         .merge(btw::router())
         .merge(quotes::router())
         .merge(recurring::router())

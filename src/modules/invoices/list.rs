@@ -22,6 +22,8 @@ pub struct Row {
     pub client_name: String,
     pub issue_date: Option<String>,
     pub due_date: Option<String>,
+    /// Excl. btw.
+    pub subtotal_cents: i64,
     pub total_cents: i64,
     pub paid_cents: i64,
     pub status: Status,
@@ -66,7 +68,7 @@ pub async fn rows(
     let today = format::iso_date(format::today());
     let raw = sqlx::query!(
         r#"SELECT i.id AS "id!", i.number, i.kind, i.client_id, c.name AS client_name,
-                  i.issue_date, i.due_date, i.total_cents, i.sent_at,
+                  i.issue_date, i.due_date, i.subtotal_cents, i.total_cents, i.sent_at,
                   COALESCE((SELECT SUM(amount_cents) FROM payments p
                             WHERE p.invoice_id = i.id AND p.archived_at IS NULL), 0) AS "paid!: i64",
                   EXISTS (SELECT 1 FROM invoices cr WHERE cr.credit_for_invoice_id = i.id
@@ -100,6 +102,7 @@ pub async fn rows(
                 client_name: r.client_name,
                 issue_date: r.issue_date,
                 due_date: r.due_date,
+                subtotal_cents: r.subtotal_cents,
                 total_cents: r.total_cents,
                 paid_cents: r.paid,
                 status,

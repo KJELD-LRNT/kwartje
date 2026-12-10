@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE bank_transactions SET ignored_reason = ?, ignored_note = ?, ignored_at = ?, updated_at = ?\n         WHERE id = ? AND company_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "0894cbe75c1d1100b6c4ea2f646221ebc1e25d176f38b9d886a5d0e6679456e1"
+}

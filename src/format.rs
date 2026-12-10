@@ -138,7 +138,7 @@ pub fn datetime(ts: &str) -> String {
 
 // ---------- amounts ----------
 
-fn group_thousands(mut n: u64) -> String {
+pub fn group_thousands(mut n: u64) -> String {
     let mut groups = Vec::new();
     loop {
         if n < 1000 {

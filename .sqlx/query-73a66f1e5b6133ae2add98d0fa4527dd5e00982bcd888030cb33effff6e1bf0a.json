@@ -1,0 +1,105 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT l.bank_transaction_id AS \"tx!\", d.id AS \"id!\", d.file_path, d.doc_date, d.kind,\n                  COALESCE(d.supplier, '') AS \"supplier!: String\", d.amount_cents, d.mime\n           FROM bank_links l\n           JOIN bank_transactions t ON t.id = l.bank_transaction_id\n           JOIN documents d ON d.id = l.document_id\n           WHERE l.company_id = ? AND l.archived_at IS NULL AND t.booking_date BETWEEN ? AND ?\n           ORDER BY t.booking_date, l.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "tx!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "bank_links",
+            "name": "bank_transaction_id"
+          }
+        }
+      },
+      {
+        "name": "id!",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "file_path",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "file_path"
+          }
+        }
+      },
+      {
+        "name": "doc_date",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "doc_date"
+          }
+        }
+      },
+      {
+        "name": "kind",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "name": "supplier!: String",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "name": "amount_cents",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "amount_cents"
+          }
+        }
+      },
+      {
+        "name": "mime",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "mime"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "73a66f1e5b6133ae2add98d0fa4527dd5e00982bcd888030cb33effff6e1bf0a"
+}

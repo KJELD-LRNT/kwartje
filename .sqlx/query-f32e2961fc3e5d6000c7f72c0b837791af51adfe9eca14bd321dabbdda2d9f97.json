@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT doc_date, supplier AS \"supplier!\", amount_cents AS \"amount!\" FROM documents\n           WHERE company_id = ? AND supplier IS NOT NULL AND amount_cents IS NOT NULL ORDER BY doc_date",
+  "describe": {
+    "columns": [
+      {
+        "name": "doc_date",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "doc_date"
+          }
+        }
+      },
+      {
+        "name": "supplier!",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "supplier"
+          }
+        }
+      },
+      {
+        "name": "amount!",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "amount_cents"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "f32e2961fc3e5d6000c7f72c0b837791af51adfe9eca14bd321dabbdda2d9f97"
+}

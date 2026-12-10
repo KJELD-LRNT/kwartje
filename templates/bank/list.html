@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}Bank{% endblock %}
+{% block content %}
+<div class="actions page-head">
+  <hgroup><h1>Bank</h1><p>Transacties koppelen aan facturen en bonnen</p></hgroup>
+  <div class="actions">
+    {% if l.can_edit() %}<a href="/bank/importeren" role="button">Importeren</a>{% endif %}
+    <a href="/export/bank_transactions.csv?company={{ l.company_id }}" role="button" class="secondary outline">Exporteer CSV</a>
+  </div>
+</div>
+<div class="grid totals">
+  {% include "bank/_tracker.html" %}
+  {% if let Some(m) = month %}
+  <article class="{% if m.open > 0 %}attention{% else %}good{% endif %}">
+    <small class="muted">{{ m.label }}</small>
+    <p>Ontvangen {{ m.incoming|amount }}<br>Uitgegeven {{ m.outgoing|amount }}</p>
+    <small>{% if m.open > 0 %}{{ m.open }} nog te koppelen{% else %}Alles gekoppeld of genegeerd{% endif %}</small>
+    {% if let Some(at) = m.delivered_at %}
+    <small>Aangeleverd op {{ at|datetime }}{% if m.changed_after %} · <span class="status warn">na aanlevering gewijzigd</span>{% endif %}</small>
+    {% endif %}
+    <div class="actions">
+      <a href="/bank/maand/{{ m.key }}/export.zip" role="button" class="secondary">Download maand (zip)</a>
+      {% if l.can_edit() %}
+      <form method="post" action="/bank/maand/{{ m.key }}/aangeleverd">
+        <input type="hidden" name="csrf_token" value="{{ l.csrf }}">
+        <button type="submit" class="secondary outline">{% if m.delivered_at.is_some() %}Opnieuw aangeleverd{% else %}Markeer als aangeleverd{% endif %}</button>
+      </form>
+      {% endif %}
+    </div>
+  </article>
+  {% endif %}
+</div>
+
+{% if !has_any %}
+<article>
+  <p>Er zijn nog geen banktransacties. Download bij ING een <strong>CAMT053 XML</strong>-bestand (Af- en bijschrijvingen downloaden) en importeer het hier.</p>
+  {% if l.can_edit() %}<a href="/bank/importeren" role="button">Eerste import</a>{% endif %}
+</article>
+{% else %}
+<form method="get" action="/bank" class="grid filters-form">
+  <label>Status
+    <select name="status">
+      <option value="open"{% if status == "open" %} selected{% endif %}>Nog te koppelen</option>
+      <option value="gekoppeld"{% if status == "gekoppeld" %} selected{% endif %}>Gekoppeld</option>
+      <option value="genegeerd"{% if status == "genegeerd" %} selected{% endif %}>Genegeerd</option>
+      <option value="alle"{% if status == "alle" %} selected{% endif %}>Alle</option>
+    </select>
+  </label>
+  <label>Maand
+    <select name="maand">
+      <option value="">Alle maanden</option>
+      {% for (key, label) in months %}<option value="{{ key }}"{% if *key == maand %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Richting
+    <select name="richting">
+      <option value="">In en uit</option>
+      <option value="in"{% if richting == "in" %} selected{% endif %}>Ontvangen</option>
+      <option value="uit"{% if richting == "uit" %} selected{% endif %}>Uitgegeven</option>
+    </select>
+  </label>
+  <label>Zoeken <input type="search" name="q" value="{{ q }}" placeholder="Tegenpartij, omschrijving, IBAN"></label>
+  <div><button type="submit" class="secondary">Filter</button></div>
+</form>
+{% if maand.is_empty() %}<p class="muted">Kies een maand om die als zip voor de boekhouder te downloaden.</p>{% endif %}
+{% if txs.is_empty() %}
+<p>{% if status == "open" %}Niets meer te koppelen. 🎉{% else %}Geen transacties gevonden.{% endif %}</p>
+{% else %}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Datum</th><th>Tegenpartij</th><th>Omschrijving</th><th class="num">Bedrag</th><th>Status</th></tr></thead>
+  <tbody>
+  {% for t in txs %}
+    <tr>
+      <td><a href="/bank/transacties/{{ t.id }}">{{ t.booking_date|date }}</a></td>
+      <td>{{ t.counterparty_label() }}</td>
+      <td>{{ t.description }}</td>
+      <td class="num{% if t.amount_cents < 0 %} muted{% endif %}">{{ t.amount_cents|amount }}</td>
+      <td><span class="status {% if t.status_css() == "gekoppeld" %}ok{% else if t.status_css() == "genegeerd" %}draft{% else if t.status_css() == "deels" %}info{% else %}warn{% endif %}">{{ t.status_label() }}</span>{% if t.ignored_at.is_some() %} <small class="muted">{{ t.ignored_label() }}</small>{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}

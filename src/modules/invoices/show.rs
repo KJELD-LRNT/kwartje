@@ -62,6 +62,7 @@ pub struct ShowPage {
     pub can_email: bool,
     pub today: String,
     pub methods: &'static [(&'static str, &'static str)],
+    pub bank_links: Vec<crate::modules::bank::Link>,
 }
 
 impl ShowPage {
@@ -146,7 +147,10 @@ pub async fn page(st: &AppState, l: Layout, company_id: i64, inv: Invoice) -> Ap
         .as_deref()
         .and_then(|j| serde_json::from_str(j).ok())
         .ok_or_else(|| anyhow::anyhow!("invoice {} has no client snapshot", inv.id))?;
+    let bank_links =
+        crate::modules::bank::links_to(&st.pool, company_id, Some(inv.id), None).await?;
     Ok(ShowPage {
+        bank_links,
         l,
         company,
         client,

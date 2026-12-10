@@ -64,6 +64,9 @@
     </tbody>
   </table>
   {% endif %}
+  {% if !bank_links.is_empty() %}
+  <p class="muted">{% for k in bank_links %}Gekoppeld aan <a href="/bank/transacties/{{ k.bank_transaction_id }}">banktransactie van {{ k.booking_date|date }}</a> ({{ k.amount_cents|amount }}, {{ k.label }}){% if !loop.last %}<br>{% endif %}{% endfor %}</p>
+  {% endif %}
   {% if open_cents != 0 %}
   <form method="post" action="/facturen/{{ inv.id }}/betalingen" class="grid">
     <input type="hidden" name="csrf_token" value="{{ l.csrf }}">

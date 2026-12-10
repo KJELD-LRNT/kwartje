@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Bankafschrift importeren{% endblock %}
+{% block content %}
+<h1>Bankafschrift importeren</h1>
+<article>
+  <p>Zo download je het bij ING: <strong>Mijn ING Zakelijk</strong> → rekening <strong>{% if company.iban.is_empty() %}(vul het IBAN in bij de bedrijfsgegevens){% else %}{{ company.iban }}{% endif %}</strong> → <strong>Af- en bijschrijvingen downloaden</strong> → periode (bijvoorbeeld <em>Last month</em>) → bestandstype <strong>CAMT053</strong> → <strong>CAMT053 XML</strong>.</p>
+  <p class="muted">Overlappende periodes zijn geen probleem: transacties die er al zijn worden overgeslagen. Een zip met meerdere afschriften mag ook.</p>
+  {% if l.can_edit() %}
+  <form method="post" action="/bank/importeren?csrf_token={{ l.csrf }}" enctype="multipart/form-data">
+    <label>CAMT.053-bestand (.xml of .zip)
+      <input type="file" name="file" accept=".xml,.zip,application/xml,text/xml,application/zip" required>
+    </label>
+    <button type="submit">Importeren</button>
+  </form>
+  {% endif %}
+</article>
+
+<h2 class="section-title">Eerdere imports</h2>
+{% if imports.is_empty() %}<p>Nog geen imports.</p>{% else %}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Geïmporteerd</th><th>Rekening</th><th>Periode</th><th class="num">Beginsaldo</th><th class="num">Eindsaldo</th><th class="num">Nieuw</th><th class="num">Al aanwezig</th><th>Bestand</th></tr></thead>
+  <tbody>
+  {% for i in imports %}
+    <tr>
+      <td>{{ i.created_at|datetime }}</td>
+      <td>{{ i.iban }}</td>
+      <td>{{ i.period_from|date }} – {{ i.period_to|date }}</td>
+      <td class="num">{% if let Some(b) = i.opening_balance_cents %}{{ b|amount }}{% endif %}</td>
+      <td class="num">{% if let Some(b) = i.closing_balance_cents %}{{ b|amount }}{% endif %}</td>
+      <td class="num">{{ i.tx_new }}</td>
+      <td class="num">{{ i.tx_duplicate }}</td>
+      <td><small>{{ i.original_name }}</small></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endif %}
+<p><a href="/bank">Naar de transacties</a></p>
+{% endblock %}

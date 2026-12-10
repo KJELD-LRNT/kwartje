@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT COUNT(*) AS \"n!: i64\" FROM bank_transactions t\n           WHERE t.company_id = ? AND t.amount_cents < 0 AND t.ignored_at IS NULL\n             AND t.booking_date BETWEEN ? AND ?\n             AND NOT EXISTS (SELECT 1 FROM bank_links l WHERE l.bank_transaction_id = t.id\n                             AND l.archived_at IS NULL AND l.document_id IS NOT NULL)",
+  "describe": {
+    "columns": [
+      {
+        "name": "n!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "4f3d69c659e08fb8144a737d7e43a080a76253d42e3c475f180d09087cf1b0cd"
+}

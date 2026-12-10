@@ -1,0 +1,62 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT l.bank_transaction_id AS \"tx!\", i.number AS \"number!\", d.file_path, d.mime\n           FROM bank_links l\n           JOIN bank_transactions t ON t.id = l.bank_transaction_id\n           JOIN invoices i ON i.id = l.invoice_id\n           LEFT JOIN documents d ON d.id = i.pdf_document_id\n           WHERE l.company_id = ? AND l.archived_at IS NULL AND t.booking_date BETWEEN ? AND ?\n           ORDER BY t.booking_date, l.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "tx!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "bank_links",
+            "name": "bank_transaction_id"
+          }
+        }
+      },
+      {
+        "name": "number!",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "invoices",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "name": "file_path",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "file_path"
+          }
+        }
+      },
+      {
+        "name": "mime",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "mime"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "bdb71a686c1f12263a6ddfb6f33129468959ec137f13a6ce57bbe44578a3dfe3"
+}

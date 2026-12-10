@@ -49,8 +49,16 @@
   </article>
 </div>
 
-<p class="section-title">Geld</p>
+<p class="section-title">Bank</p>
 <div class="grid totals">
+  {% let trackers = st.bank %}{% include "bank/_tracker.html" %}
+  {% if st.without_document > 0 %}
+  <article class="attention">
+    <small class="muted">Uitgaven zonder document {{ st.quarter_label }}</small>
+    <p class="big">{{ st.without_document }}</p>
+    <small><a href="/bank?richting=uit">bon of factuur koppelen</a></small>
+  </article>
+  {% endif %}
   <article><small class="muted">Te factureren</small><p class="big">{{ st.unbilled_cents|amount }}</p><small>{{ st.unbilled_minutes|duration }} uur bij {{ st.unbilled_clients }} klant(en) · <a href="/te-factureren">factuur maken</a></small></article>
   <article><small class="muted">Openstaande facturen</small><p class="big">{{ st.invoices.open_cents|amount }}</p><small>{{ st.invoices.open_count }} factuur/facturen · <a href="/facturen?status=open">bekijken</a></small></article>
   <article><small class="muted">Btw Q{{ st.btw_quarter }} {{ st.year }} (schatting)</small><p class="big">{{ st.btw_balance_cents.abs()|amount }}</p><small>{% if st.btw_balance_cents < 0 %}terug te vragen{% else %}te betalen{% endif %} · <a href="/btw">btw-overzicht</a></small></article>

@@ -1,0 +1,93 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT i.id AS \"id!\", i.number AS \"number!\", i.issue_date AS \"issue_date!\", i.total_cents,\n                  c.name AS client, c.iban AS client_iban,\n                  COALESCE((SELECT SUM(p.amount_cents) FROM payments p\n                            WHERE p.invoice_id = i.id AND p.archived_at IS NULL), 0) AS \"paid!: i64\"\n           FROM invoices i JOIN clients c ON c.id = i.client_id\n           WHERE i.company_id = ? AND i.number IS NOT NULL\n           ORDER BY i.issue_date DESC, i.id DESC",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "invoices",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "number!",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "invoices",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "name": "issue_date!",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "invoices",
+            "name": "issue_date"
+          }
+        }
+      },
+      {
+        "name": "total_cents",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "invoices",
+            "name": "total_cents"
+          }
+        }
+      },
+      {
+        "name": "client",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "clients",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "client_iban",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "clients",
+            "name": "iban"
+          }
+        }
+      },
+      {
+        "name": "paid!: i64",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "e9d2953975770c45e763bea57d2cc389a93f28d18121e8f47b5e9c995ce0d801"
+}

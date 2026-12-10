@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO bank_imports (company_id, bank_account_id, file_path, sha256, original_name,\n                                   period_from, period_to, opening_balance_cents, closing_balance_cents,\n                                   created_at, updated_at, created_by)\n         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 12
+    },
+    "nullable": []
+  },
+  "hash": "f64a500921ec6f7ee24a12ed6895c9ab28beb25511ff7f95168d241656a5b064"
+}

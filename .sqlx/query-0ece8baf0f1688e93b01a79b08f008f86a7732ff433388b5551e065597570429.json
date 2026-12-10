@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO bank_links (company_id, bank_transaction_id, invoice_id, document_id, payment_id,\n                                 payment_created, amount_cents, created_at, updated_at, created_by)\n         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 10
+    },
+    "nullable": []
+  },
+  "hash": "0ece8baf0f1688e93b01a79b08f008f86a7732ff433388b5551e065597570429"
+}

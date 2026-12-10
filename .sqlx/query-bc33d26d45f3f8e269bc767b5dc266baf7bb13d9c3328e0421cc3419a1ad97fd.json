@@ -1,0 +1,134 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT i.id AS \"id!\", a.iban, i.original_name, i.period_from, i.period_to,\n                  i.opening_balance_cents, i.closing_balance_cents, i.tx_new, i.tx_duplicate,\n                  i.created_at\n           FROM bank_imports i JOIN bank_accounts a ON a.id = i.bank_account_id\n           WHERE i.company_id = ? ORDER BY i.id DESC LIMIT 24",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "bank_imports",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "iban",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "bank_accounts",
+            "name": "iban"
+          }
+        }
+      },
+      {
+        "name": "original_name",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "bank_imports",
+            "name": "original_name"
+          }
+        }
+      },
+      {
+        "name": "period_from",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "bank_imports",
+            "name": "period_from"
+          }
+        }
+      },
+      {
+        "name": "period_to",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "bank_imports",
+            "name": "period_to"
+          }
+        }
+      },
+      {
+        "name": "opening_balance_cents",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "bank_imports",
+            "name": "opening_balance_cents"
+          }
+        }
+      },
+      {
+        "name": "closing_balance_cents",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "bank_imports",
+            "name": "closing_balance_cents"
+          }
+        }
+      },
+      {
+        "name": "tx_new",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "bank_imports",
+            "name": "tx_new"
+          }
+        }
+      },
+      {
+        "name": "tx_duplicate",
+        "ordinal": 8,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "bank_imports",
+            "name": "tx_duplicate"
+          }
+        }
+      },
+      {
+        "name": "created_at",
+        "ordinal": 9,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "bank_imports",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "bc33d26d45f3f8e269bc767b5dc266baf7bb13d9c3328e0421cc3419a1ad97fd"
+}

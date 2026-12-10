@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT DISTINCT substr(booking_date, 1, 7) AS \"m!: String\" FROM bank_transactions\n           WHERE company_id = ? ORDER BY 1 DESC",
+  "describe": {
+    "columns": [
+      {
+        "name": "m!: String",
+        "ordinal": 0,
+        "type_info": "Null",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "8af1898b590fd1a865df0f17ce180eaa14ff2023e24f83d4dc7ab05668aab0b7"
+}

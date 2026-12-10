@@ -3,7 +3,7 @@
 use anyhow::{bail, Result};
 use sqlx::SqlitePool;
 
-use time::Duration;
+use time::{Date, Duration};
 
 use crate::auth::users;
 use crate::modules::clients::{self, ClientData};
@@ -136,7 +136,9 @@ pub async fn seed(
         out.entries = seed_business(pool, company_id).await?;
         out.trips = seed_trips(pool, company_id).await?;
         out.documents = seed_documents(pool, data_dir, company_id).await?;
+        seed_invoice_history(pool, company_id).await?;
         seed_quote_and_recurring(pool, company_id).await?;
+        seed_bank(pool, data_dir, company_id).await?;
     }
     Ok(out)
 }
@@ -466,6 +468,131 @@ async fn seed_trips(pool: &SqlitePool, company_id: i64) -> Result<usize> {
 
 /// A draft quote and a monthly recurring invoice (starting this month, so
 /// `serve` makes its first draft right away).
+/// Issued invoices for last year and this year up to last month, most of
+/// them paid by bank, so the reports have something to show. One simple
+/// line each; numbers continue in `invoice_sequences`.
+async fn seed_invoice_history(pool: &SqlitePool, company_id: i64) -> Result<()> {
+    let clients: Vec<i64> =
+        sqlx::query_scalar("SELECT id FROM clients WHERE company_id = ? ORDER BY id")
+            .bind(company_id)
+            .fetch_all(pool)
+            .await?;
+    if clients.is_empty() {
+        return Ok(());
+    }
+    let prefix: String = sqlx::query_scalar("SELECT invoice_prefix FROM companies WHERE id = ?")
+        .bind(company_id)
+        .fetch_one(pool)
+        .await?;
+    let now = crate::db::now();
+    let today = format::today();
+    let this_month = today.replace_day(1).expect("day 1");
+    let mut tx = pool.begin().await?;
+    for year in [today.year() - 1, today.year()] {
+        let mut n = 0i64;
+        for month in 1..=12u8 {
+            let first = Date::from_calendar_date(year, time::Month::try_from(month)?, 1)?;
+            if first >= this_month {
+                break;
+            }
+            let count = 2 + i64::from((month as i32 * 7 + year) % 3);
+            for k in 0..count {
+                n += 1;
+                let issue = first + Duration::days(4 + k * 8);
+                let due = issue + Duration::days(14);
+                let client = clients[((i64::from(month) + k) as usize) % clients.len()];
+                // Somewhat lower last year; deterministic "random" amounts.
+                let base = if year == today.year() { 95_000 } else { 85_000 };
+                let subtotal =
+                    base + ((i64::from(month) * 37 + k * 53 + i64::from(year)) % 11) * 21_500;
+                let vat =
+                    crate::money::vat_cents(subtotal, 2100).map_err(|e| anyhow::anyhow!("{e}"))?;
+                let (issue_s, due_s) = (format::iso_date(issue), format::iso_date(due));
+                let inv = sqlx::query(
+                    "INSERT INTO invoices (company_id, client_id, period_from, period_to, subtotal_cents,
+                                           vat_cents, total_cents, created_at, updated_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                )
+                .bind(company_id)
+                .bind(client)
+                .bind(format::iso_date(first))
+                .bind(&issue_s)
+                .bind(subtotal)
+                .bind(vat)
+                .bind(subtotal + vat)
+                .bind(&now)
+                .bind(&now)
+                .execute(&mut *tx)
+                .await?
+                .last_insert_rowid();
+                sqlx::query(
+                    "INSERT INTO invoice_lines (invoice_id, position, description, quantity_milli, unit,
+                                                unit_price_cents, vat_bp, line_total_cents, source,
+                                                created_at, updated_at)
+                     VALUES (?, 1, 'Advieswerkzaamheden', 1000, 'stuk', ?, 2100, ?, 'manual', ?, ?)",
+                )
+                .bind(inv)
+                .bind(subtotal)
+                .bind(subtotal)
+                .bind(&now)
+                .bind(&now)
+                .execute(&mut *tx)
+                .await?;
+                sqlx::query(
+                    "UPDATE invoices SET number = ?, issue_date = ?, due_date = ?, issued_at = ?, sent_at = ?
+                     WHERE id = ?",
+                )
+                .bind(crate::invoice::number(&prefix, year, n))
+                .bind(&issue_s)
+                .bind(&due_s)
+                .bind(&now)
+                .bind(&now)
+                .bind(inv)
+                .execute(&mut *tx)
+                .await?;
+                // Paid after 5–33 days, except the latest few.
+                let paid = issue + Duration::days(5 + (i64::from(month) * 11 + k * 7) % 29);
+                if paid < today - Duration::days(20) {
+                    sqlx::query(
+                        "INSERT INTO payments (invoice_id, date, amount_cents, method, created_at, updated_at)
+                         VALUES (?, ?, ?, 'bank', ?, ?)",
+                    )
+                    .bind(inv)
+                    .bind(format::iso_date(paid))
+                    .bind(subtotal + vat)
+                    .bind(&now)
+                    .bind(&now)
+                    .execute(&mut *tx)
+                    .await?;
+                }
+                crate::audit::record_insert(
+                    &mut tx,
+                    None,
+                    "invoices",
+                    inv,
+                    &serde_json::json!({"seed": true, "client_id": client}),
+                )
+                .await?;
+            }
+        }
+        if n > 0 {
+            sqlx::query(
+                "INSERT INTO invoice_sequences (company_id, year, last_number, created_at, updated_at)
+                 VALUES (?, ?, ?, ?, ?)",
+            )
+            .bind(company_id)
+            .bind(year)
+            .bind(n)
+            .bind(&now)
+            .bind(&now)
+            .execute(&mut *tx)
+            .await?;
+        }
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
 async fn seed_quote_and_recurring(pool: &SqlitePool, company_id: i64) -> Result<()> {
     let client: i64 =
         sqlx::query_scalar("SELECT id FROM clients WHERE company_id = ? ORDER BY id LIMIT 1")
@@ -671,6 +798,123 @@ async fn seed_documents(
     Ok(n)
 }
 
+/// A fake CAMT.053 statement (made-up names, example IBANs).
+pub fn fake_camt(
+    iban: &str,
+    from: Date,
+    to: Date,
+    opening: i64,
+    entries: &[(Date, i64, &str, &str, &str)],
+) -> String {
+    let amt = |c: i64| format!("{}.{:02}", c.abs() / 100, c.abs() % 100);
+    let ind = |c: i64| if c < 0 { "DBIT" } else { "CRDT" };
+    let closing = opening + entries.iter().map(|e| e.1).sum::<i64>();
+    let mut x = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02"><BkToCstmrStmt><Stmt>
+<Acct><Id><IBAN>{iban}</IBAN></Id></Acct>
+<Bal><Tp><CdOrPrtry><Cd>OPBD</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">{}</Amt><CdtDbtInd>{}</CdtDbtInd><Dt><Dt>{}</Dt></Dt></Bal>
+<Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">{}</Amt><CdtDbtInd>{}</CdtDbtInd><Dt><Dt>{}</Dt></Dt></Bal>
+"#,
+        amt(opening),
+        ind(opening),
+        format::iso_date(from),
+        amt(closing),
+        ind(closing),
+        format::iso_date(to)
+    );
+    for (d, c, name, cp_iban, desc) in entries {
+        let (party, acct) = if *c < 0 {
+            ("Cdtr", "CdtrAcct")
+        } else {
+            ("Dbtr", "DbtrAcct")
+        };
+        let details = if name.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "<NtryDtls><TxDtls><RltdPties><{party}><Nm>{name}</Nm></{party}><{acct}><Id><IBAN>{cp_iban}</IBAN></Id></{acct}></RltdPties><RmtInf><Ustrd>{desc}</Ustrd></RmtInf></TxDtls></NtryDtls>"
+            )
+        };
+        let extra = if name.is_empty() {
+            format!("<AddtlNtryInf>{desc}</AddtlNtryInf>")
+        } else {
+            String::new()
+        };
+        x.push_str(&format!(
+            "<Ntry><Amt Ccy=\"EUR\">{}</Amt><CdtDbtInd>{}</CdtDbtInd><Sts>BOOK</Sts><BookgDt><Dt>{}</Dt></BookgDt>{details}{extra}</Ntry>\n",
+            amt(*c),
+            ind(*c),
+            format::iso_date(*d)
+        ));
+    }
+    x.push_str("</Stmt></BkToCstmrStmt></Document>\n");
+    x
+}
+
+/// A statement from the start of last month until yesterday: payments that
+/// match some seeded documents, bank fees and a payment received.
+async fn seed_bank(pool: &SqlitePool, data_dir: &std::path::Path, company_id: i64) -> Result<()> {
+    let company = {
+        let mut conn = pool.acquire().await?;
+        companies::get(&mut conn, company_id).await.map_err(app)?
+    };
+    let iban = crate::modules::bank::companies_iban(&company.iban);
+    let today = format::today();
+    let to = today - Duration::days(1);
+    let this_month = today.replace_day(1).expect("day 1");
+    let from = (this_month - Duration::days(1))
+        .replace_day(1)
+        .expect("day 1");
+    let mut entries: Vec<(Date, i64, &str, &str, &str)> = Vec::new();
+    let docs = sqlx::query!(
+        r#"SELECT doc_date, supplier AS "supplier!", amount_cents AS "amount!" FROM documents
+           WHERE company_id = ? AND supplier IS NOT NULL AND amount_cents IS NOT NULL ORDER BY doc_date"#,
+        company_id
+    )
+    .fetch_all(pool)
+    .await?;
+    let owned: Vec<(Date, i64, String)> = docs
+        .into_iter()
+        .filter_map(|d| {
+            let date = format::parse_iso_date(&d.doc_date)? + Duration::days(1);
+            (date >= from && date <= to).then_some((date, -d.amount, d.supplier))
+        })
+        .collect();
+    for (d, c, s) in &owned {
+        entries.push((*d, *c, s, "NL20INGB0001234567", "Factuur"));
+    }
+    entries.push((to, -1250, "", "", "Kosten zakelijk betalingsverkeer"));
+    entries.push((
+        to,
+        121_000,
+        "Sportclub De Vliegende Hollander",
+        "NL02ABNA0123456789",
+        "Betaling factuur",
+    ));
+    entries.sort_by_key(|e| e.0);
+    let xml = fake_camt(&iban, from, to, 500_000, &entries);
+    let statement =
+        crate::bank::parse_camt053(xml.as_bytes()).map_err(|e| anyhow::anyhow!("{e}"))?;
+    let user = users::workers(pool)
+        .await?
+        .first()
+        .map(|u| u.id)
+        .unwrap_or(1);
+    crate::modules::bank::import::import_statement(
+        pool,
+        data_dir,
+        &company,
+        "testafschrift.xml",
+        xml.as_bytes(),
+        &statement,
+        user,
+    )
+    .await
+    .map_err(app)?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -702,6 +946,11 @@ mod tests {
                 .unwrap();
         assert!(billable > 0);
         assert!(r.trips > 0);
+        let bank: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM bank_transactions")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert!(bank >= 2);
         assert!(seed(&pool, dir.path(), false).await.is_err());
         let r = seed(&pool, dir.path(), true).await.unwrap();
         assert!(r.users.is_empty() && r.companies.is_empty());

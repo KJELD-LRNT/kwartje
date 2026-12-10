@@ -1,0 +1,64 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT a.id AS \"id!\", a.iban, a.name,\n                  (SELECT MAX(period_to) FROM bank_imports i WHERE i.bank_account_id = a.id) AS \"last_to: String\",\n                  (SELECT MAX(created_at) FROM bank_imports i WHERE i.bank_account_id = a.id) AS \"last_at: String\"\n           FROM bank_accounts a WHERE a.company_id = ? AND a.archived_at IS NULL ORDER BY a.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "bank_accounts",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "iban",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "bank_accounts",
+            "name": "iban"
+          }
+        }
+      },
+      {
+        "name": "name",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "bank_accounts",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "last_to: String",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "name": "last_at: String",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "3e723839b66592f9a45aa018958d8be8ba106c17859414d897c59851ff33a89b"
+}

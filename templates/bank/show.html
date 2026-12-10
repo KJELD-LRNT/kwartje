@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+{% block title %}Transactie {{ t.booking_date|date }}{% endblock %}
+{% block content %}
+<div class="actions page-head">
+  <hgroup>
+    <h1>{{ t.amount_cents|amount }} · {{ t.counterparty_label() }}</h1>
+    <p><span class="status {% if t.status_css() == "gekoppeld" %}ok{% else if t.status_css() == "genegeerd" %}draft{% else if t.status_css() == "deels" %}info{% else %}warn{% endif %}">{{ t.status_label() }}</span> · {% if t.is_incoming() %}ontvangen{% else %}betaald{% endif %} op {{ t.booking_date|date }}</p>
+  </hgroup>
+  <div class="actions">
+    {% if let Some(n) = next %}<a href="/bank/transacties/{{ n }}" role="button" class="secondary">Volgende te koppelen</a>{% endif %}
+    <a href="/bank" role="button" class="secondary outline">Naar de lijst</a>
+  </div>
+</div>
+
+<article>
+  <p>
+    <strong>Omschrijving:</strong> {% if t.description.is_empty() %}<span class="muted">geen</span>{% else %}{{ t.description }}{% endif %}<br>
+    {% if !t.counterparty_iban.is_empty() %}<strong>IBAN tegenpartij:</strong> {{ t.counterparty_iban }}<br>{% endif %}
+    {% if !t.end_to_end_id.is_empty() %}<strong>Betalingskenmerk:</strong> {{ t.end_to_end_id }}<br>{% endif %}
+    {% if let Some(v) = t.value_date %}<strong>Valutadatum:</strong> {{ v|date }}<br>{% endif %}
+    {% if t.linked_cents > 0 && !t.is_done() %}<strong>Nog te koppelen:</strong> {{ t.remaining_cents()|amount }}{% endif %}
+  </p>
+  {% if !batch.is_empty() %}
+  <p><strong>Verzamelboeking</strong></p>
+  <table>
+    <thead><tr><th>Tegenpartij</th><th>IBAN</th><th>Omschrijving</th><th class="num">Bedrag</th></tr></thead>
+    <tbody>{% for b in batch %}<tr><td>{{ b.name }}</td><td>{{ b.iban }}</td><td>{{ b.description }}</td><td class="num">{{ b.amount_cents|amount }}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% endif %}
+</article>
+
+{% if !links.is_empty() %}
+<h2 class="section-title">Gekoppeld aan</h2>
+<div class="table-wrap">
+<table>
+  <tbody>
+  {% for k in links %}
+    <tr>
+      <td>{% if let Some(i) = k.invoice_id %}<a href="/facturen/{{ i }}">Factuur {{ k.label }}</a>{% if !k.payment_created %} <small class="muted">(bestaande betaling)</small>{% endif %}{% else if let Some(d) = k.document_id %}<a href="/documenten/{{ d }}">{{ k.label }}</a>{% endif %}</td>
+      <td class="num">{{ k.amount_cents|amount }}</td>
+      <td>{% if l.can_edit() %}
+        <form method="post" action="/bank/koppelingen/{{ k.id }}/ontkoppelen">
+          <input type="hidden" name="csrf_token" value="{{ l.csrf }}">
+          <button type="submit" class="secondary outline">Ontkoppelen</button>
+        </form>{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endif %}
+
+{% if t.ignored_reason.is_some() %}
+<article>
+  <p>Genegeerd: <strong>{{ t.ignored_label() }}</strong>{% if !t.ignored_note.is_empty() %} — {{ t.ignored_note }}{% endif %}{% if let Some(at) = t.ignored_at %} <small class="muted">({{ at|datetime }})</small>{% endif %}</p>
+  {% if l.can_edit() %}
+  <form method="post" action="/bank/transacties/{{ t.id }}/niet-negeren">
+    <input type="hidden" name="csrf_token" value="{{ l.csrf }}">
+    <button type="submit" class="secondary">Terugzetten naar 'nog te koppelen'</button>
+  </form>
+  {% endif %}
+</article>
+{% endif %}
+
+{% if !t.is_done() && l.can_edit() %}
+{% if !suggested_invoices.is_empty() || !suggested_documents.is_empty() %}
+<h2 class="section-title">Suggesties</h2>
+<div class="grid totals">
+  {% for o in suggested_invoices %}
+  <article>
+    <small class="muted">{% if o.total_cents < 0 %}Creditnota{% else %}Factuur{% endif %} {{ o.number }}</small>
+    <p>{{ o.client }}<br>open {{ o.open_cents|amount }} · {{ o.issue_date|date }}</p>
+    <form method="post" action="/bank/transacties/{{ t.id }}/factuur">
+      <input type="hidden" name="csrf_token" value="{{ l.csrf }}">
+      <input type="hidden" name="invoice_id" value="{{ o.id }}">
+      <button type="submit">Koppelen</button>
+    </form>
+  </article>
+  {% endfor %}
+  {% for o in suggested_documents %}
+  <article>
+    <small class="muted">{{ o.kind_label() }} · {{ o.doc_date|date }}</small>
+    <p>{{ o.title() }}<br>{% if let Some(a) = o.amount_cents %}{{ a|amount }}{% endif %}</p>
+    <form method="post" action="/bank/transacties/{{ t.id }}/document">
+      <input type="hidden" name="csrf_token" value="{{ l.csrf }}">
+      <input type="hidden" name="document_id" value="{{ o.id }}">
+      <button type="submit">Koppelen</button>
+    </form>
+  </article>
+  {% endfor %}
+</div>
+{% endif %}
+
+<div class="grid">
+  {% if t.is_incoming() || !invoices.is_empty() || !suggested_invoices.is_empty() %}
+  <article>
+    <header>{% if t.is_incoming() %}Factuur{% else %}Creditnota (terugbetaling){% endif %}</header>
+    {% if invoices.is_empty() && suggested_invoices.is_empty() %}
+    <p class="muted">Geen openstaande {% if t.is_incoming() %}facturen{% else %}creditnota's{% endif %}.</p>
+    {% else %}
+    <form method="post" action="/bank/transacties/{{ t.id }}/factuur">
+      <input type="hidden" name="csrf_token" value="{{ l.csrf }}">
+      <label>Kies
+        <select name="invoice_id" required>
+          {% for o in suggested_invoices %}<option value="{{ o.id }}">{{ o.number }} · {{ o.client }} · open {{ o.open_cents|amount }}</option>{% endfor %}
+          {% for o in invoices %}<option value="{{ o.id }}">{{ o.number }} · {{ o.client }} · open {{ o.open_cents|amount }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Bedrag <input name="amount" inputmode="decimal" placeholder="leeg = openstaand bedrag"></label>
+      <button type="submit">Koppelen</button>
+    </form>
+    {% endif %}
+  </article>
+  {% endif %}
+
+  <article>
+    <header>Inkoopfactuur of bon</header>
+    <form method="get" action="/bank/transacties/{{ t.id }}" role="search">
+      <input type="search" name="q" value="{{ q }}" placeholder="Zoek leverancier of omschrijving">
+    </form>
+    {% if documents.is_empty() && suggested_documents.is_empty() %}
+    <p class="muted">{% if q.is_empty() %}Geen ongekoppelde documenten rond deze datum.{% else %}Niets gevonden.{% endif %}</p>
+    {% else %}
+    <form method="post" action="/bank/transacties/{{ t.id }}/document">
+      <input type="hidden" name="csrf_token" value="{{ l.csrf }}">
+      <label>Kies
+        <select name="document_id" required>
+          {% for o in suggested_documents %}<option value="{{ o.id }}">{{ o.doc_date|date }} · {{ o.title() }}{% if let Some(a) = o.amount_cents %} · {{ a|amount }}{% endif %}</option>{% endfor %}
+          {% for o in documents %}<option value="{{ o.id }}">{{ o.doc_date|date }} · {{ o.title() }}{% if let Some(a) = o.amount_cents %} · {{ a|amount }}{% endif %}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Bedrag <input name="amount" inputmode="decimal" placeholder="leeg = bedrag van het document"></label>
+      <button type="submit">Koppelen</button>
+    </form>
+    {% endif %}
+  </article>
+</div>
+
+<div class="grid">
+  {% if !t.is_incoming() %}
+  <article>
+    <header>Document uploaden en koppelen</header>
+    <form method="post" action="/bank/transacties/{{ t.id }}/uploaden?csrf_token={{ l.csrf }}" enctype="multipart/form-data" class="upload">
+      <label>Bestand of foto (PDF, JPG of PNG)
+        <input type="file" name="file" accept="application/pdf,image/jpeg,image/png" required>
+      </label>
+      <label>Soort
+        <select name="kind">{% for (k, label) in upload_kinds %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select>
+      </label>
+      <label>Leverancier <input name="supplier" value="{{ t.counterparty_name }}"></label>
+      <div class="grid">
+        <label>Datum <input name="doc_date" value="{{ t.booking_date|date }}"></label>
+        <label>Totaal <input name="amount" inputmode="decimal" value="{{ t.remaining_cents()|decimal_amount }}"></label>
+        <label>Waarvan btw <input name="vat" inputmode="decimal" placeholder="bijv. 21,00"></label>
+      </div>
+      <label>Omschrijving <input name="description" value=""></label>
+      <button type="submit">Opslaan en koppelen</button>
+    </form>
+  </article>
+  {% endif %}
+
+  <article>
+    <header>Geen document nodig</header>
+    {% if t.linked_cents > 0 %}
+    <p class="muted">Ontkoppel eerst om deze transactie te negeren.</p>
+    {% else %}
+    <form method="post" action="/bank/transacties/{{ t.id }}/negeren">
+      <input type="hidden" name="csrf_token" value="{{ l.csrf }}">
+      <label>Reden
+        <select name="reason" required>{% for (k, label) in reasons %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select>
+      </label>
+      <label>Toelichting <input name="note" placeholder="verplicht bij 'Anders'"></label>
+      <button type="submit" class="secondary">Negeren</button>
+    </form>
+    {% endif %}
+  </article>
+</div>
+{% endif %}
+{% endblock %}

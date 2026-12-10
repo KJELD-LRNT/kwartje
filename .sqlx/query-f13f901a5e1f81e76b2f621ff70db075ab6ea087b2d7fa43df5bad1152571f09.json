@@ -1,0 +1,33 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT p.invoice_id AS \"invoice_id!\", MAX(p.date) AS \"last!: String\" FROM payments p\n           JOIN invoices i ON i.id = p.invoice_id\n           WHERE i.company_id = ? AND p.archived_at IS NULL\n           GROUP BY p.invoice_id",
+  "describe": {
+    "columns": [
+      {
+        "name": "invoice_id!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "payments",
+            "name": "invoice_id"
+          }
+        }
+      },
+      {
+        "name": "last!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      false
+    ]
+  },
+  "hash": "f13f901a5e1f81e76b2f621ff70db075ab6ea087b2d7fa43df5bad1152571f09"
+}

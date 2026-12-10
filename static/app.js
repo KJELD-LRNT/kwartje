@@ -214,3 +214,10 @@ document.addEventListener('change', function (e) {
     f.querySelectorAll('input, select, textarea, button').forEach(function (el) { el.disabled = true; });
   });
 })();
+
+// Report filters: apply on change (the submit button is hidden with JS).
+document.addEventListener('change', function (e) {
+  if (e.target.matches('form.auto-submit select')) {
+    e.target.form.submit();
+  }
+});

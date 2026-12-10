@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT bank_transaction_id, payment_id, payment_created AS \"payment_created: bool\"\n           FROM bank_links WHERE id = ? AND company_id = ? AND archived_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "name": "bank_transaction_id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "bank_links",
+            "name": "bank_transaction_id"
+          }
+        }
+      },
+      {
+        "name": "payment_id",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "bank_links",
+            "name": "payment_id"
+          }
+        }
+      },
+      {
+        "name": "payment_created: bool",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "bank_links",
+            "name": "payment_created"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "534c24b2c082d93256c86311288e9896dfc04c5f7f7ff383a5764e79a5cc62bf"
+}
