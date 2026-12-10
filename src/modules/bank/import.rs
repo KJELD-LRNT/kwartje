@@ -172,7 +172,8 @@ async fn account_for(
 /// Store one parsed statement: account check, whole-file duplicate check,
 /// original file on disk, transactions (known ones skipped).
 pub async fn import_statement(
-    st: &AppState,
+    pool: &sqlx::SqlitePool,
+    data_dir: &std::path::Path,
     company: &Company,
     original_name: &str,
     xml: &[u8],
@@ -180,7 +181,7 @@ pub async fn import_statement(
     by: i64,
 ) -> AppResult<Outcome> {
     let sha = crate::export::sha256_hex(xml);
-    let mut tx = st.pool.begin().await?;
+    let mut tx = pool.begin().await?;
     let account_id = account_for(&mut tx, company, &s.iban, by).await?;
     let seen = sqlx::query_scalar!(
         r#"SELECT id AS "id!" FROM bank_imports WHERE bank_account_id = ? AND sha256 = ?"#,
@@ -351,7 +352,7 @@ pub async fn import_statement(
     .await?;
 
     // The file last, then commit; a failed commit removes the file again.
-    let abs = st.cfg.data_dir.join(&rel);
+    let abs = data_dir.join(&rel);
     let dir = abs.parent().expect("has parent").to_path_buf();
     let write = || -> std::io::Result<()> {
         std::fs::create_dir_all(&dir)?;
@@ -419,7 +420,7 @@ pub async fn upload(
     let (mut new, mut dup, mut seen, mut gaps) = (0, 0, 0, 0);
     let mut last_to = None;
     for (n, xml, s) in &parsed {
-        match import_statement(&st, &company, n, xml, s, user.id).await {
+        match import_statement(&st.pool, &st.cfg.data_dir, &company, n, xml, s, user.id).await {
             Ok(o) => {
                 new += o.new;
                 dup += o.duplicate;

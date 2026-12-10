@@ -188,7 +188,7 @@ Goal: every bank transaction is matched to a sales invoice, a purchase document,
 
 **Screens**
 
-- Menu *Bank*: *Importeren*, *Transacties* (filters: *nog te koppelen* (default), gekoppeld, genegeerd, month, in/out, search), per-transaction htmx panel with suggestions, search, upload and ignore.
+- Menu *Bank*: *Importeren*, *Transacties* (filters: *nog te koppelen* (default), gekoppeld, genegeerd, month, in/out, search), and a page per transaction with suggestions, search, upload and ignore; after each action it moves on to the next transaction still to handle.
 - Dashboard: count of unmatched transactions and *uitgaven zonder document* in the current quarter.
 - **Import tracker** per bank account, on the *Bank* page and the dashboard: *Laatste import: 3 dagen geleden (t/m 30-11-2026)*, with a coloured status based on the last booking date covered (`period_to` of the latest import), matching the monthly routine:
   - **groen**: the previous calendar month is fully imported (`period_to` ≥ last day of the previous month);

@@ -408,7 +408,7 @@ pub async fn trackers(pool: &SqlitePool, company_id: i64, today: Date) -> AppRes
     for r in rows {
         let last = r.last_to.as_deref().and_then(format::parse_iso_date);
         out.push(Tracker {
-            iban: r.iban,
+            iban: crate::validate::iban(&r.iban).unwrap_or(r.iban),
             name: r.name,
             ago: r
                 .last_at

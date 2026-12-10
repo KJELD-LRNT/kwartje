@@ -7,6 +7,6 @@
   {% else %}
   <small>Nog nooit geïmporteerd</small>
   {% endif %}
-  <small>{% if tr.to_match > 0 %}<a href="/bank">{{ tr.to_match }} nog te koppelen</a>{% else %}Alles gekoppeld{% endif %}{% if l.can_edit() %} · <a href="/bank/importeren">Importeren</a>{% endif %}</small>
+  <small>{% if tr.to_match > 0 %}<a href="/bank">{{ tr.to_match }} nog te koppelen</a> · {% else if tr.last_to.is_some() %}Alles gekoppeld · {% endif %}{% if l.can_edit() %}<a href="/bank/importeren">Importeren</a>{% endif %}</small>
 </article>
 {% endfor %}

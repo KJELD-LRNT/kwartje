@@ -3,7 +3,7 @@
 use anyhow::{bail, Result};
 use sqlx::SqlitePool;
 
-use time::Duration;
+use time::{Date, Duration};
 
 use crate::auth::users;
 use crate::modules::clients::{self, ClientData};
@@ -137,6 +137,7 @@ pub async fn seed(
         out.trips = seed_trips(pool, company_id).await?;
         out.documents = seed_documents(pool, data_dir, company_id).await?;
         seed_quote_and_recurring(pool, company_id).await?;
+        seed_bank(pool, data_dir, company_id).await?;
     }
     Ok(out)
 }
@@ -671,6 +672,123 @@ async fn seed_documents(
     Ok(n)
 }
 
+/// A fake CAMT.053 statement (made-up names, example IBANs).
+pub fn fake_camt(
+    iban: &str,
+    from: Date,
+    to: Date,
+    opening: i64,
+    entries: &[(Date, i64, &str, &str, &str)],
+) -> String {
+    let amt = |c: i64| format!("{}.{:02}", c.abs() / 100, c.abs() % 100);
+    let ind = |c: i64| if c < 0 { "DBIT" } else { "CRDT" };
+    let closing = opening + entries.iter().map(|e| e.1).sum::<i64>();
+    let mut x = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02"><BkToCstmrStmt><Stmt>
+<Acct><Id><IBAN>{iban}</IBAN></Id></Acct>
+<Bal><Tp><CdOrPrtry><Cd>OPBD</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">{}</Amt><CdtDbtInd>{}</CdtDbtInd><Dt><Dt>{}</Dt></Dt></Bal>
+<Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">{}</Amt><CdtDbtInd>{}</CdtDbtInd><Dt><Dt>{}</Dt></Dt></Bal>
+"#,
+        amt(opening),
+        ind(opening),
+        format::iso_date(from),
+        amt(closing),
+        ind(closing),
+        format::iso_date(to)
+    );
+    for (d, c, name, cp_iban, desc) in entries {
+        let (party, acct) = if *c < 0 {
+            ("Cdtr", "CdtrAcct")
+        } else {
+            ("Dbtr", "DbtrAcct")
+        };
+        let details = if name.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "<NtryDtls><TxDtls><RltdPties><{party}><Nm>{name}</Nm></{party}><{acct}><Id><IBAN>{cp_iban}</IBAN></Id></{acct}></RltdPties><RmtInf><Ustrd>{desc}</Ustrd></RmtInf></TxDtls></NtryDtls>"
+            )
+        };
+        let extra = if name.is_empty() {
+            format!("<AddtlNtryInf>{desc}</AddtlNtryInf>")
+        } else {
+            String::new()
+        };
+        x.push_str(&format!(
+            "<Ntry><Amt Ccy=\"EUR\">{}</Amt><CdtDbtInd>{}</CdtDbtInd><Sts>BOOK</Sts><BookgDt><Dt>{}</Dt></BookgDt>{details}{extra}</Ntry>\n",
+            amt(*c),
+            ind(*c),
+            format::iso_date(*d)
+        ));
+    }
+    x.push_str("</Stmt></BkToCstmrStmt></Document>\n");
+    x
+}
+
+/// A statement from the start of last month until yesterday: payments that
+/// match some seeded documents, bank fees and a payment received.
+async fn seed_bank(pool: &SqlitePool, data_dir: &std::path::Path, company_id: i64) -> Result<()> {
+    let company = {
+        let mut conn = pool.acquire().await?;
+        companies::get(&mut conn, company_id).await.map_err(app)?
+    };
+    let iban = crate::modules::bank::companies_iban(&company.iban);
+    let today = format::today();
+    let to = today - Duration::days(1);
+    let this_month = today.replace_day(1).expect("day 1");
+    let from = (this_month - Duration::days(1))
+        .replace_day(1)
+        .expect("day 1");
+    let mut entries: Vec<(Date, i64, &str, &str, &str)> = Vec::new();
+    let docs = sqlx::query!(
+        r#"SELECT doc_date, supplier AS "supplier!", amount_cents AS "amount!" FROM documents
+           WHERE company_id = ? AND supplier IS NOT NULL AND amount_cents IS NOT NULL ORDER BY doc_date"#,
+        company_id
+    )
+    .fetch_all(pool)
+    .await?;
+    let owned: Vec<(Date, i64, String)> = docs
+        .into_iter()
+        .filter_map(|d| {
+            let date = format::parse_iso_date(&d.doc_date)? + Duration::days(1);
+            (date >= from && date <= to).then_some((date, -d.amount, d.supplier))
+        })
+        .collect();
+    for (d, c, s) in &owned {
+        entries.push((*d, *c, s, "NL20INGB0001234567", "Factuur"));
+    }
+    entries.push((to, -1250, "", "", "Kosten zakelijk betalingsverkeer"));
+    entries.push((
+        to,
+        121_000,
+        "Sportclub De Vliegende Hollander",
+        "NL02ABNA0123456789",
+        "Betaling factuur",
+    ));
+    entries.sort_by_key(|e| e.0);
+    let xml = fake_camt(&iban, from, to, 500_000, &entries);
+    let statement =
+        crate::bank::parse_camt053(xml.as_bytes()).map_err(|e| anyhow::anyhow!("{e}"))?;
+    let user = users::workers(pool)
+        .await?
+        .first()
+        .map(|u| u.id)
+        .unwrap_or(1);
+    crate::modules::bank::import::import_statement(
+        pool,
+        data_dir,
+        &company,
+        "testafschrift.xml",
+        xml.as_bytes(),
+        &statement,
+        user,
+    )
+    .await
+    .map_err(app)?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -702,6 +820,11 @@ mod tests {
                 .unwrap();
         assert!(billable > 0);
         assert!(r.trips > 0);
+        let bank: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM bank_transactions")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert!(bank >= 2);
         assert!(seed(&pool, dir.path(), false).await.is_err());
         let r = seed(&pool, dir.path(), true).await.unwrap();
         assert!(r.users.is_empty() && r.companies.is_empty());
