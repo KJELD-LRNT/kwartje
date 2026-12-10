@@ -136,6 +136,7 @@ pub async fn seed(
         out.entries = seed_business(pool, company_id).await?;
         out.trips = seed_trips(pool, company_id).await?;
         out.documents = seed_documents(pool, data_dir, company_id).await?;
+        seed_invoice_history(pool, company_id).await?;
         seed_quote_and_recurring(pool, company_id).await?;
         seed_bank(pool, data_dir, company_id).await?;
     }
@@ -467,6 +468,131 @@ async fn seed_trips(pool: &SqlitePool, company_id: i64) -> Result<usize> {
 
 /// A draft quote and a monthly recurring invoice (starting this month, so
 /// `serve` makes its first draft right away).
+/// Issued invoices for last year and this year up to last month, most of
+/// them paid by bank, so the reports have something to show. One simple
+/// line each; numbers continue in `invoice_sequences`.
+async fn seed_invoice_history(pool: &SqlitePool, company_id: i64) -> Result<()> {
+    let clients: Vec<i64> =
+        sqlx::query_scalar("SELECT id FROM clients WHERE company_id = ? ORDER BY id")
+            .bind(company_id)
+            .fetch_all(pool)
+            .await?;
+    if clients.is_empty() {
+        return Ok(());
+    }
+    let prefix: String = sqlx::query_scalar("SELECT invoice_prefix FROM companies WHERE id = ?")
+        .bind(company_id)
+        .fetch_one(pool)
+        .await?;
+    let now = crate::db::now();
+    let today = format::today();
+    let this_month = today.replace_day(1).expect("day 1");
+    let mut tx = pool.begin().await?;
+    for year in [today.year() - 1, today.year()] {
+        let mut n = 0i64;
+        for month in 1..=12u8 {
+            let first = Date::from_calendar_date(year, time::Month::try_from(month)?, 1)?;
+            if first >= this_month {
+                break;
+            }
+            let count = 2 + i64::from((month as i32 * 7 + year) % 3);
+            for k in 0..count {
+                n += 1;
+                let issue = first + Duration::days(4 + k * 8);
+                let due = issue + Duration::days(14);
+                let client = clients[((i64::from(month) + k) as usize) % clients.len()];
+                // Somewhat lower last year; deterministic "random" amounts.
+                let base = if year == today.year() { 95_000 } else { 85_000 };
+                let subtotal =
+                    base + ((i64::from(month) * 37 + k * 53 + i64::from(year)) % 11) * 21_500;
+                let vat =
+                    crate::money::vat_cents(subtotal, 2100).map_err(|e| anyhow::anyhow!("{e}"))?;
+                let (issue_s, due_s) = (format::iso_date(issue), format::iso_date(due));
+                let inv = sqlx::query(
+                    "INSERT INTO invoices (company_id, client_id, period_from, period_to, subtotal_cents,
+                                           vat_cents, total_cents, created_at, updated_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                )
+                .bind(company_id)
+                .bind(client)
+                .bind(format::iso_date(first))
+                .bind(&issue_s)
+                .bind(subtotal)
+                .bind(vat)
+                .bind(subtotal + vat)
+                .bind(&now)
+                .bind(&now)
+                .execute(&mut *tx)
+                .await?
+                .last_insert_rowid();
+                sqlx::query(
+                    "INSERT INTO invoice_lines (invoice_id, position, description, quantity_milli, unit,
+                                                unit_price_cents, vat_bp, line_total_cents, source,
+                                                created_at, updated_at)
+                     VALUES (?, 1, 'Advieswerkzaamheden', 1000, 'stuk', ?, 2100, ?, 'manual', ?, ?)",
+                )
+                .bind(inv)
+                .bind(subtotal)
+                .bind(subtotal)
+                .bind(&now)
+                .bind(&now)
+                .execute(&mut *tx)
+                .await?;
+                sqlx::query(
+                    "UPDATE invoices SET number = ?, issue_date = ?, due_date = ?, issued_at = ?, sent_at = ?
+                     WHERE id = ?",
+                )
+                .bind(crate::invoice::number(&prefix, year, n))
+                .bind(&issue_s)
+                .bind(&due_s)
+                .bind(&now)
+                .bind(&now)
+                .bind(inv)
+                .execute(&mut *tx)
+                .await?;
+                // Paid after 5–33 days, except the latest few.
+                let paid = issue + Duration::days(5 + (i64::from(month) * 11 + k * 7) % 29);
+                if paid < today - Duration::days(20) {
+                    sqlx::query(
+                        "INSERT INTO payments (invoice_id, date, amount_cents, method, created_at, updated_at)
+                         VALUES (?, ?, ?, 'bank', ?, ?)",
+                    )
+                    .bind(inv)
+                    .bind(format::iso_date(paid))
+                    .bind(subtotal + vat)
+                    .bind(&now)
+                    .bind(&now)
+                    .execute(&mut *tx)
+                    .await?;
+                }
+                crate::audit::record_insert(
+                    &mut tx,
+                    None,
+                    "invoices",
+                    inv,
+                    &serde_json::json!({"seed": true, "client_id": client}),
+                )
+                .await?;
+            }
+        }
+        if n > 0 {
+            sqlx::query(
+                "INSERT INTO invoice_sequences (company_id, year, last_number, created_at, updated_at)
+                 VALUES (?, ?, ?, ?, ?)",
+            )
+            .bind(company_id)
+            .bind(year)
+            .bind(n)
+            .bind(&now)
+            .bind(&now)
+            .execute(&mut *tx)
+            .await?;
+        }
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
 async fn seed_quote_and_recurring(pool: &SqlitePool, company_id: i64) -> Result<()> {
     let client: i64 =
         sqlx::query_scalar("SELECT id FROM clients WHERE company_id = ? ORDER BY id LIMIT 1")
