@@ -3,6 +3,7 @@
 pub mod audit;
 pub mod auth;
 pub mod backup;
+pub mod bank;
 pub mod btw;
 pub mod cli;
 pub mod config;

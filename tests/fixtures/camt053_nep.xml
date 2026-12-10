@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Nepbestand voor tests: fictieve namen en voorbeeld-IBAN's, geen echte data. -->
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <BkToCstmrStmt>
+    <GrpHdr>
+      <MsgId>NEP-2027-01</MsgId>
+      <CreDtTm>2027-02-01T08:00:00+01:00</CreDtTm>
+    </GrpHdr>
+    <Stmt>
+      <Id>NEP-STMT-1</Id>
+      <CreDtTm>2027-02-01T08:00:00+01:00</CreDtTm>
+      <FrToDt>
+        <FrDtTm>2027-01-01T00:00:00+01:00</FrDtTm>
+        <ToDtTm>2027-01-31T23:59:59+01:00</ToDtTm>
+      </FrToDt>
+      <Acct>
+        <Id><IBAN>NL91ABNA0417164300</IBAN></Id>
+        <Ccy>EUR</Ccy>
+      </Acct>
+      <Bal>
+        <Tp><CdOrPrtry><Cd>OPBD</Cd></CdOrPrtry></Tp>
+        <Amt Ccy="EUR">1000.00</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Dt><Dt>2027-01-01</Dt></Dt>
+      </Bal>
+      <Bal>
+        <Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp>
+        <Amt Ccy="EUR">2155.15</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Dt><Dt>2027-01-31</Dt></Dt>
+      </Bal>
+      <Ntry>
+        <Amt Ccy="EUR">1210.00</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Sts>BOOK</Sts>
+        <BookgDt><Dt>2027-01-12</Dt></BookgDt>
+        <ValDt><Dt>2027-01-12</Dt></ValDt>
+        <AcctSvcrRef>NEP0000000001</AcctSvcrRef>
+        <BkTxCd><Prtry><Cd>100</Cd><Issr>NEP</Issr></Prtry></BkTxCd>
+        <NtryDtls>
+          <TxDtls>
+            <Refs><EndToEndId>E2E-0001</EndToEndId></Refs>
+            <AmtDtls><TxAmt><Amt Ccy="EUR">1210.00</Amt></TxAmt></AmtDtls>
+            <RltdPties>
+              <Dbtr><Nm>Sportclub De Vliegende   Kiep</Nm></Dbtr>
+              <DbtrAcct><Id><IBAN>NL02 ABNA 0123 4567 89</IBAN></Id></DbtrAcct>
+            </RltdPties>
+            <RmtInf>
+              <Ustrd>Factuur WS-2027-0001</Ustrd>
+              <Ustrd>dank u wel</Ustrd>
+            </RmtInf>
+          </TxDtls>
+        </NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="EUR">42.35</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd>
+        <Sts>BOOK</Sts>
+        <BookgDt><Dt>2027-01-15</Dt></BookgDt>
+        <ValDt><Dt>2027-01-15</Dt></ValDt>
+        <AcctSvcrRef>NEP0000000002</AcctSvcrRef>
+        <NtryDtls>
+          <TxDtls>
+            <Refs><EndToEndId>NOTPROVIDED</EndToEndId></Refs>
+            <RltdPties>
+              <Cdtr><Nm>Kantoorartikelen &amp; Zo B.V.</Nm></Cdtr>
+              <CdtrAcct><Id><IBAN>NL20INGB0001234567</IBAN></Id></CdtrAcct>
+            </RltdPties>
+            <RmtInf><Ustrd>Bestelling 778</Ustrd></RmtInf>
+          </TxDtls>
+        </NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="EUR">12.50</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd>
+        <Sts>BOOK</Sts>
+        <BookgDt><Dt>2027-01-31</Dt></BookgDt>
+        <ValDt><Dt>2027-01-31</Dt></ValDt>
+        <AcctSvcrRef>NEP0000000003</AcctSvcrRef>
+        <AddtlNtryInf>Kosten zakelijk betalingsverkeer</AddtlNtryInf>
+      </Ntry>
+    </Stmt>
+  </BkToCstmrStmt>
+</Document>
