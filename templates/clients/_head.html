@@ -1,0 +1,12 @@
+{# Header and tabs of a client's pages; set `tab` before including. #}
+<div class="actions page-head client-head">
+  <hgroup>
+    <h1>{{ c.name }}</h1>
+    <p>{% if c.archived_at.is_some() %}Gearchiveerd{% else %}Klant{% endif %}</p>
+  </hgroup>
+  {% if c.archived_at.is_none() %}<a href="/klanten/{{ c.id }}/bewerken" role="button" class="secondary">Wijzigen</a>{% endif %}
+</div>
+<nav class="rtabs" aria-label="Klant">
+  <a href="/klanten/{{ c.id }}"{% if tab == "overzicht" %} aria-current="page"{% endif %}>Overzicht</a>
+  <a href="/klanten/{{ c.id }}/uren"{% if tab == "uren" %} aria-current="page"{% endif %}>Uren</a>
+</nav>

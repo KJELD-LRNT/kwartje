@@ -253,6 +253,26 @@ async fn years_with_data(pool: &SqlitePool, company_id: i64) -> AppResult<Vec<i3
 
 /// The report's table as a CSV download (`;`, BOM, Dutch headers).
 pub fn csv_response(r: &Report) -> AppResult<Response> {
+    csv_download(
+        &r.csv_name,
+        r.table.cols.iter().map(|c| c.name.clone()).collect(),
+        r.table
+            .rows
+            .iter()
+            .chain(r.table.total.iter())
+            .map(|row| row.iter().map(Val::csv).collect())
+            .collect(),
+    )
+}
+
+/// A CSV download in the app's one format: UTF-8 with BOM, `;` between
+/// fields, CRLF line ends (opens straight in Dutch Excel). Values must
+/// already be CSV-ready (see `Val::csv`, `export::spreadsheet_text`).
+pub fn csv_download(
+    name: &str,
+    header: Vec<String>,
+    rows: Vec<Vec<String>>,
+) -> AppResult<Response> {
     let csv_err = |e: csv::Error| AppError::Internal(e.into());
     let mut buf: Vec<u8> = "\u{feff}".as_bytes().to_vec();
     {
@@ -260,10 +280,9 @@ pub fn csv_response(r: &Report) -> AppResult<Response> {
             .delimiter(b';')
             .terminator(csv::Terminator::CRLF)
             .from_writer(&mut buf);
-        w.write_record(r.table.cols.iter().map(|c| c.name.as_str()))
-            .map_err(csv_err)?;
-        for row in r.table.rows.iter().chain(r.table.total.iter()) {
-            w.write_record(row.iter().map(Val::csv)).map_err(csv_err)?;
+        w.write_record(&header).map_err(csv_err)?;
+        for row in &rows {
+            w.write_record(row).map_err(csv_err)?;
         }
         w.flush().map_err(|e| AppError::Internal(e.into()))?;
     }
@@ -275,7 +294,7 @@ pub fn csv_response(r: &Report) -> AppResult<Response> {
             ),
             (
                 axum::http::header::CONTENT_DISPOSITION,
-                format!("attachment; filename=\"{}\"", r.csv_name),
+                format!("attachment; filename=\"{name}\""),
             ),
         ],
         buf,

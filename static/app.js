@@ -326,3 +326,26 @@ document.addEventListener('change', function (e) {
     document.querySelectorAll('[data-date-jump]').forEach(init);
   });
 })();
+
+// Period picker: ‹ › in the panel show another year without leaving the
+// page; the quarter, month and year links then point into that year.
+// Without JavaScript those arrows are links to the whole previous/next year.
+document.addEventListener('click', function (e) {
+  var step = e.target.closest('[data-pp-step]');
+  if (!step) return;
+  var box = step.closest('[data-period-picker]');
+  if (!box) return;
+  e.preventDefault();
+  var label = box.querySelector('.pp-year-label');
+  var year = parseInt(label.textContent, 10) + parseInt(step.getAttribute('data-pp-step'), 10);
+  if (year < 2000 || year > 2100) return;
+  label.textContent = year;
+  var base = box.getAttribute('data-base');
+  box.querySelectorAll('[data-pp-key]').forEach(function (a) {
+    a.href = base + 'periode=' + year + a.getAttribute('data-pp-key');
+    a.removeAttribute('aria-current');
+  });
+  box.querySelectorAll('[data-pp-step]').forEach(function (a) {
+    a.href = base + 'periode=' + (year + parseInt(a.getAttribute('data-pp-step'), 10));
+  });
+});

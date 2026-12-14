@@ -1,13 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ c.name }}{% endblock %}
 {% block content %}
-<div class="actions page-head">
-  <hgroup>
-    <h1>{{ c.name }}</h1>
-    <p>{% if c.archived_at.is_some() %}Gearchiveerd{% else %}Klant{% endif %}</p>
-  </hgroup>
-  {% if c.archived_at.is_none() %}<a href="/klanten/{{ c.id }}/bewerken" role="button" class="secondary">Wijzigen</a>{% endif %}
-</div>
+{% let tab = "overzicht" %}{% include "clients/_head.html" %}
 
 <div class="grid">
   <article>
@@ -49,28 +43,7 @@
   {% endif %}
 </section>
 
-<section>
-  <h2>Recente uren</h2>
-  {% if recent.is_empty() %}<p class="muted">Nog geen uren op deze klant.</p>{% else %}
-  <div class="table-wrap">
-  <table>
-    <thead><tr><th>Datum</th><th>Wie</th><th>Taak</th><th>Omschrijving</th><th class="num">Duur</th><th>Tarief</th></tr></thead>
-    <tbody>
-    {% for e in recent %}
-      <tr>
-        <td>{{ e.date|date }}</td>
-        <td>{{ e.user_name }}</td>
-        <td>{{ e.task_name }}{% if let Some(p) = e.project_name %} <small class="muted">({{ p }})</small>{% endif %}</td>
-        <td>{{ e.description }}</td>
-        <td class="num">{% if e.invoice_line_id.is_some() %}{{ e.minutes|duration }}{% else %}<a href="/uren/{{ e.id }}">{{ e.minutes|duration }}</a>{% endif %}</td>
-        <td><small>{{ e.tariff_label() }}</small></td>
-      </tr>
-    {% endfor %}
-    </tbody>
-  </table>
-  </div>
-  {% endif %}
-</section>
+<p><a href="/klanten/{{ c.id }}/uren">Alle uren van {{ c.name }} ›</a></p>
 
 <section>
   <div class="actions page-head">

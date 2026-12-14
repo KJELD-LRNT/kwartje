@@ -1,0 +1,258 @@
+//! Klant › Uren: the client's hours in a period (month by default), all or
+//! only (non-)billable, with totals and a CSV download of the same list.
+
+use askama::Template;
+use askama_web::WebTemplate;
+use axum::extract::{Path, Query, State};
+use axum::response::Response;
+use axum::routing::get;
+use axum::Router;
+use serde::Deserialize;
+
+use super::clients::{self, Client};
+use super::companies::CurrentCompany;
+use super::hours::{self, EntryRow};
+use crate::export;
+use crate::format;
+use crate::period::Period;
+use crate::web::filters;
+use crate::web::layout::{AuthUser, Layout, Page};
+use crate::web::picker::Picker;
+use crate::web::{AppError, AppResult, AppState};
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/klanten/{id}/uren", get(page))
+        .route("/klanten/{id}/uren.csv", get(csv))
+}
+
+#[derive(Deserialize, Default)]
+pub struct Q {
+    #[serde(default)]
+    periode: String,
+    #[serde(default)]
+    van: String,
+    #[serde(default)]
+    tot: String,
+    #[serde(default)]
+    filter: String,
+}
+
+/// Which hours: all, only billable (with a tariff) or only internal.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Billable {
+    All,
+    Yes,
+    No,
+}
+
+impl Billable {
+    fn parse(s: &str) -> Self {
+        match s {
+            "declarabel" => Billable::Yes,
+            "niet-declarabel" => Billable::No,
+            _ => Billable::All,
+        }
+    }
+    pub fn key(&self) -> &'static str {
+        match self {
+            Billable::All => "",
+            Billable::Yes => "declarabel",
+            Billable::No => "niet-declarabel",
+        }
+    }
+    fn keeps(&self, e: &EntryRow) -> bool {
+        match self {
+            Billable::All => true,
+            Billable::Yes => e.billable(),
+            Billable::No => !e.billable(),
+        }
+    }
+}
+
+/// The period asked for; nothing asked: this month.
+fn period(q: &Q) -> AppResult<Period> {
+    if q.periode.trim().is_empty() && q.van.trim().is_empty() && q.tot.trim().is_empty() {
+        return Ok(Period::this_month(format::today()));
+    }
+    Period::parse(&q.periode, &q.van, &q.tot).ok_or_else(|| {
+        AppError::BadRequest("Ongeldige periode: kies een maand, kwartaal, jaar of van/tot.".into())
+    })
+}
+
+struct Loaded {
+    client: Client,
+    period: Period,
+    filter: Billable,
+    rows: Vec<EntryRow>,
+}
+
+async fn load(st: &AppState, company_id: i64, id: i64, q: &Q) -> AppResult<Loaded> {
+    let client = {
+        let mut conn = st.pool.acquire().await?;
+        clients::get(&mut conn, company_id, id).await?
+    };
+    let period = period(q)?;
+    let filter = Billable::parse(&q.filter);
+    let (from, to) = period.iso_range(format::today());
+    let rows = hours::rows_for_client(&st.pool, company_id, id, &from, &to)
+        .await?
+        .into_iter()
+        .filter(|e| filter.keeps(e))
+        .collect();
+    Ok(Loaded {
+        client,
+        period,
+        filter,
+        rows,
+    })
+}
+
+#[derive(Template, WebTemplate)]
+#[template(path = "clients/hours.html")]
+pub struct HoursPage {
+    l: Layout,
+    c: Client,
+    tab: &'static str,
+    pp: Picker,
+    filter: &'static str,
+    rows: Vec<EntryRow>,
+    total_minutes: i64,
+    billable_minutes: i64,
+    amount_cents: i64,
+    csv_href: String,
+}
+
+async fn page(
+    State(st): State<AppState>,
+    Page(l): Page,
+    CurrentCompany(company): CurrentCompany,
+    Path(id): Path<i64>,
+    Query(q): Query<Q>,
+) -> AppResult<HoursPage> {
+    let d = load(&st, company.id, id, &q).await?;
+    let today = format::today();
+    let hidden = match d.filter {
+        Billable::All => vec![],
+        f => vec![("filter".to_string(), f.key().to_string())],
+    };
+    let pp = Picker::new(&format!("/klanten/{id}/uren"), hidden, d.period, today);
+    let mut csv_href = format!("/klanten/{id}/uren.csv?");
+    if d.filter != Billable::All {
+        csv_href.push_str(&format!("filter={}&", d.filter.key()));
+    }
+    csv_href.push_str(&d.period.query());
+    Ok(HoursPage {
+        total_minutes: d.rows.iter().map(|e| e.minutes).sum(),
+        billable_minutes: d
+            .rows
+            .iter()
+            .filter(|e| e.billable())
+            .map(|e| e.minutes)
+            .sum(),
+        amount_cents: d.rows.iter().map(|e| e.amount_cents()).sum(),
+        filter: d.filter.key(),
+        rows: d.rows,
+        c: d.client,
+        tab: "uren",
+        pp,
+        csv_href,
+        l,
+    })
+}
+
+/// `Bakker & Zn.` → `bakker-zn` (for file names).
+fn slug(s: &str) -> String {
+    let mut out = String::new();
+    for ch in s.to_lowercase().chars() {
+        if ch.is_ascii_alphanumeric() {
+            out.push(ch);
+        } else if !out.ends_with('-') && !out.is_empty() {
+            out.push('-');
+        }
+    }
+    let out = out.trim_end_matches('-').to_string();
+    if out.is_empty() {
+        "klant".into()
+    } else {
+        out
+    }
+}
+
+async fn csv(
+    State(st): State<AppState>,
+    _user: AuthUser,
+    CurrentCompany(company): CurrentCompany,
+    Path(id): Path<i64>,
+    Query(q): Query<Q>,
+) -> AppResult<Response> {
+    let d = load(&st, company.id, id, &q).await?;
+    let (from, to) = d.period.iso_range(format::today());
+    let text = |s: &str| export::spreadsheet_text(s).into_owned();
+    let header = [
+        "Datum",
+        "Medewerker",
+        "Taak",
+        "Project",
+        "Omschrijving",
+        "Uren",
+        "Declarabel",
+        "Tarief",
+        "Prijs per uur",
+        "Bedrag excl. btw",
+        "Gefactureerd",
+    ]
+    .map(String::from)
+    .to_vec();
+    let rows = d
+        .rows
+        .iter()
+        .rev() // oldest first in a spreadsheet
+        .map(|e| {
+            vec![
+                format::parse_iso_date(&e.date)
+                    .map(format::date)
+                    .unwrap_or_else(|| e.date.clone()),
+                text(&e.user_name),
+                text(&e.task_name),
+                text(e.project_name.as_deref().unwrap_or("")),
+                text(&e.description),
+                export::hours_decimal(e.minutes),
+                if e.billable() { "ja" } else { "nee" }.into(),
+                text(e.tariff_name.as_deref().unwrap_or("")),
+                e.price_cents.map(format::decimal).unwrap_or_default(),
+                if e.billable() {
+                    format::decimal(e.amount_cents())
+                } else {
+                    String::new()
+                },
+                if e.invoice_line_id.is_some() {
+                    "ja"
+                } else {
+                    "nee"
+                }
+                .into(),
+            ]
+        })
+        .collect();
+    super::reports::csv_download(
+        &format!("uren-{}-{from}-{to}.csv", slug(&d.client.name)),
+        header,
+        rows,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::slug;
+
+    #[test]
+    fn slugs() {
+        assert_eq!(slug("Bakker & Zn."), "bakker-zn");
+        assert_eq!(
+            slug("Sportclub De Vliegende Hollander"),
+            "sportclub-de-vliegende-hollander"
+        );
+        assert_eq!(slug("—"), "klant");
+    }
+}

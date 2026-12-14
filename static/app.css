@@ -731,3 +731,41 @@ article.unbilled-client details.uc-spec table { margin: .6rem 0 0; }
   .uc-figures > div { align-items: flex-start; }
   .uc-invoice { justify-self: stretch; text-align: center; }
 }
+
+/* Period picker (templates/_period_picker.html) */
+.period-picker { display: flex; align-items: center; gap: .15rem; }
+details.pp { position: relative; }
+.pp > summary.pp-button { display: inline-flex; align-items: center; gap: .55rem; min-width: 13rem; height: 2.75rem; padding: 0 .9rem; color: var(--pico-color); border: 1px solid var(--pico-muted-border-color); border-radius: .5rem; background: var(--k-surface); font-weight: 600; }
+.pp > summary.pp-button .icon { width: 1.05rem; height: 1.05rem; color: var(--pico-primary); }
+.pp[open] > summary.pp-button { box-shadow: 0 0 0 2px var(--pico-primary-focus, rgba(1,114,173,.25)); border-color: var(--pico-primary); }
+.pp .pp-panel { top: calc(100% + .4rem); bottom: auto; left: 0; width: min(31rem, calc(100vw - 1.5rem)); padding: 0; overflow: hidden; }
+.pp-quick { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid var(--pico-muted-border-color); }
+.pp-quick a { display: flex; flex-direction: column; align-items: center; padding: .65rem .3rem; text-decoration: none; color: inherit; font-weight: 600; font-size: .92rem; line-height: 1.2; }
+.pp-quick a small { color: var(--pico-muted-color); font-weight: 500; font-size: .75rem; }
+.pp-quick a:hover, .pp-quarters a:hover, .pp-months a:hover { background: var(--k-accent-soft); }
+.pp-quick a[aria-current], .pp-quarters a[aria-current], .pp-months a[aria-current] { background: var(--pico-primary-background); color: var(--pico-primary-inverse); }
+.pp-quick a[aria-current] small { color: inherit; }
+.pp-year { display: flex; align-items: center; justify-content: center; gap: 1.5rem; padding: .7rem .9rem .3rem; }
+.pp-year-label { font-size: 1.15rem; font-weight: 700; color: inherit; text-decoration: none; min-width: 3.5rem; text-align: center; border-radius: .35rem; }
+.pp-year-label:hover { background: var(--k-accent-soft); }
+.pp-quarters { display: grid; grid-template-columns: repeat(4, 1fr); gap: .3rem; padding: .35rem .9rem; }
+.pp-months { display: grid; grid-template-columns: repeat(6, 1fr); gap: .3rem; padding: .35rem .9rem .8rem; }
+.pp-quarters a, .pp-months a { padding: .4rem 0; text-align: center; border-radius: .4rem; text-decoration: none; color: inherit; font-weight: 500; font-size: .92rem; }
+.pp-custom { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem .75rem; margin: 0; padding: .75rem .9rem .9rem; border-top: 1px solid var(--pico-muted-border-color); background: var(--k-surface-2); }
+.pp-custom-title { flex-basis: 100%; font-weight: 600; font-size: .88rem; }
+.pp-custom label { flex: 1 1 9rem; margin: 0; font-size: .85rem; }
+.pp-custom input { margin: .2rem 0 0; padding: .35rem .5rem; height: auto; }
+.pp .pp-custom button { width: auto; margin: 0; padding: .4rem .9rem; }
+.list-toolbar .toolbar-filter { flex-wrap: wrap; align-items: center; }
+.list-toolbar .toolbar-filter select { min-width: 11rem; height: 2.75rem; padding-top: 0; padding-bottom: 0; margin: 0; }
+.list-toolbar .toolbar-filter form { margin: 0; }
+.list-toolbar .actions [role=button] { height: 2.75rem; padding: 0 1rem; display: inline-flex; align-items: center; }
+.client-hours td { vertical-align: top; }
+.client-hours .row-action { text-align: right; white-space: nowrap; }
+@media (max-width: 640px) {
+  .pp > summary.pp-button { min-width: 0; }
+  .pp .pp-panel { position: fixed; top: auto; left: .75rem; right: .75rem; width: auto; margin-top: .4rem; }
+  .pp-quarters a { font-size: .82rem; }
+  .pp-months { grid-template-columns: repeat(4, 1fr); }
+  .pp-quick { grid-template-columns: repeat(2, 1fr); }
+}

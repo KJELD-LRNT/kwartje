@@ -148,6 +148,15 @@ async fn another_companys_clients_are_invisible() {
         app.get(&format!("/klanten/{beta_client}")).await.status,
         StatusCode::NOT_FOUND
     );
+    for tab in ["uren", "uren.csv"] {
+        assert_eq!(
+            app.get(&format!("/klanten/{beta_client}/{tab}"))
+                .await
+                .status,
+            StatusCode::NOT_FOUND,
+            "{tab}"
+        );
+    }
     assert_eq!(
         app.get(&format!("/klanten/{beta_client}/bewerken"))
             .await
