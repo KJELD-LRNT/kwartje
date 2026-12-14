@@ -17,6 +17,7 @@ pub mod mileage;
 pub mod modules;
 pub mod money;
 pub mod pdf;
+pub mod period;
 pub mod recurring;
 pub mod report;
 pub mod restore_test;

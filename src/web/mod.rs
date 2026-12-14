@@ -7,6 +7,7 @@ pub mod flash;
 pub mod form;
 pub mod health;
 pub mod layout;
+pub mod picker;
 pub mod security;
 
 use std::net::SocketAddr;
