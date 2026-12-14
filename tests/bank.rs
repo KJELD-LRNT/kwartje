@@ -565,4 +565,8 @@ async fn dashboard_shows_the_tracker() {
         "{page}"
     );
     assert!(page.contains("3 nog te koppelen"));
+    // The closing balance of the latest statement.
+    assert!(page.contains("Banksaldo"));
+    assert!(page.contains("€ 2.155,15"), "{page}");
+    assert!(page.contains("op 31-01-2027"));
 }

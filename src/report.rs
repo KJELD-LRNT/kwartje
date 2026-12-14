@@ -163,26 +163,55 @@ pub struct Column {
 
 const W: f64 = 1000.0;
 
-/// Vertical bars, one per column. Only the highest (and the lowest negative)
+/// A "nice" axis step (1, 2 or 5 × 10ⁿ display units) that splits `span`
+/// display units into at most 5 parts.
+fn nice_step(span: i64) -> i64 {
+    let mut pow = 1i64;
+    loop {
+        for m in [1, 2, 5] {
+            let step = m * pow;
+            if span <= step * 5 {
+                return step;
+            }
+        }
+        pow = pow.saturating_mul(10);
+        if pow > i64::MAX / 10 {
+            return pow;
+        }
+    }
+}
+
+/// Vertical bars, one per column, with a value axis and grid lines on the
+/// left. `unit` is one display unit in the values' own unit (60 for minutes
+/// shown as hours, 100 for cents shown as euros, 1 for km): axis lines fall
+/// on whole multiples of it. Only the highest (and the lowest negative)
 /// column get a value label; the table under the chart has every number.
-pub fn columns_svg(cols: &[Column], fmt: impl Fn(i64) -> String) -> String {
-    let (h, top, bottom) = (260.0, 26.0, 28.0);
+pub fn columns_svg(cols: &[Column], unit: i64, fmt: impl Fn(i64) -> String) -> String {
+    let (h, top, bottom, left) = (280.0, 26.0, 28.0, 78.0);
+    let unit = unit.max(1);
     let total = |c: &Column| c.a + c.b.max(0);
-    let max = cols
+    let data_max = cols
         .iter()
         .map(|c| total(c).max(c.prev.unwrap_or(0)))
         .max()
         .unwrap_or(0)
         .max(0);
-    let min = cols.iter().map(|c| c.a.min(0)).min().unwrap_or(0);
+    let data_min = cols.iter().map(|c| c.a.min(0)).min().unwrap_or(0);
+    // Axis ends on whole steps, at least one step above zero.
+    // Both ≥ 0 (i64::div_ceil is not stable).
+    let ceil = |a: i64, b: i64| (a + b - 1) / b;
+    let up = ceil(data_max, unit);
+    let down = ceil(-data_min, unit);
+    let step = nice_step((up + down).max(1));
+    let max = ceil(up, step).max(1) * step * unit;
+    let min = -(ceil(down, step) * step * unit);
     let range = (max - min).max(1) as f64;
-    // Room under a negative bar for its label.
-    let plot = h - top - bottom - if min < 0 { 18.0 } else { 0.0 };
+    let plot = h - top - bottom;
     let scale = plot / range;
     let zero = top + max as f64 * scale;
     let y = |v: i64| zero - v as f64 * scale;
     let n = cols.len().max(1) as f64;
-    let slot = W / n;
+    let slot = (W - left) / n;
     let bw = (slot * 0.56).min(46.0);
     let hi = cols
         .iter()
@@ -197,18 +226,31 @@ pub fn columns_svg(cols: &[Column], fmt: impl Fn(i64) -> String) -> String {
         .min_by_key(|(_, c)| c.a)
         .map(|(i, _)| i);
 
-    let mut s = format!(
-        r#"<svg class="chart-svg" viewBox="0 0 {W} {h}" role="img"><line class="axis" x1="0" x2="{W}" y1="{zero:.1}" y2="{zero:.1}"/>"#
-    );
+    let mut s = format!(r#"<svg class="chart-svg" viewBox="0 0 {W} {h}" role="img">"#);
+    // Grid lines and their values.
+    let mut v = min;
+    while v <= max {
+        let gy = y(v);
+        let class = if v == 0 { "axis" } else { "grid" };
+        let label = if v == 0 { "0".to_string() } else { fmt(v) };
+        let _ = write!(
+            s,
+            r#"<line class="{class}" x1="{left}" x2="{W}" y1="{gy:.1}" y2="{gy:.1}"/><text class="tick yval" x="{:.1}" y="{:.1}" text-anchor="end">{}</text>"#,
+            left - 10.0,
+            gy + 4.5,
+            esc(&label)
+        );
+        v += step * unit;
+    }
     for (i, c) in cols.iter().enumerate() {
-        let x = slot * i as f64 + (slot - bw) / 2.0;
+        let x0 = left + slot * i as f64;
+        let x = x0 + (slot - bw) / 2.0;
         let cx = x + bw / 2.0;
         let _ = write!(s, "<g><title>{}</title>", esc(&c.title));
         // Hit target: the whole slot.
         let _ = write!(
             s,
-            r#"<rect class="hit" x="{:.1}" y="0" width="{slot:.1}" height="{h}"/>"#,
-            slot * i as f64
+            r#"<rect class="hit" x="{x0:.1}" y="0" width="{slot:.1}" height="{h}"/>"#
         );
         let has_b = c.b > 0;
         if c.a != 0 {
@@ -395,14 +437,14 @@ mod tests {
                 ..Default::default()
             },
         ];
-        let s = columns_svg(&cols, |v| v.to_string());
+        let s = columns_svg(&cols, 1, |v| v.to_string());
         assert!(s.contains(">1000<") && s.contains(">-300<"));
         assert!(s.contains("&lt;b&gt;") && !s.contains("<b>"));
         assert!(s.contains("bar-prev"));
         assert!(!s.contains("NaN") && !s.contains("inf"));
-        let empty = columns_svg(&[], |v| v.to_string());
+        let empty = columns_svg(&[], 1, |v| v.to_string());
         assert!(empty.starts_with("<svg") && !empty.contains("NaN"));
-        let zeros = columns_svg(&[Column::default()], |v| v.to_string());
+        let zeros = columns_svg(&[Column::default()], 1, |v| v.to_string());
         assert!(!zeros.contains("NaN") && !zeros.contains("class=\"val\""));
     }
 
@@ -415,9 +457,50 @@ mod tests {
                 b: 30,
                 ..Default::default()
             }],
+            1,
             |v| v.to_string(),
         );
         assert!(s.contains("bar-a") && s.contains("bar-b") && s.contains(">90<"));
+    }
+
+    #[test]
+    fn axis_steps_are_round() {
+        assert_eq!(nice_step(1), 1);
+        assert_eq!(nice_step(5), 1);
+        assert_eq!(nice_step(6), 2);
+        assert_eq!(nice_step(24), 5);
+        assert_eq!(nice_step(45), 10);
+        assert_eq!(nice_step(4_500), 1000);
+        // Hours (minutes, unit 60): 24:15 at most → 0, 5, 10 … 25 u.
+        let s = columns_svg(
+            &[Column {
+                label: "okt".into(),
+                a: 24 * 60 + 15,
+                ..Default::default()
+            }],
+            60,
+            hours_short,
+        );
+        for t in [">0<", ">5 u<", ">10 u<", ">25 u<"] {
+            assert!(s.contains(t), "{t}: {s}");
+        }
+        assert!(!s.contains(">30 u<"));
+        // Euros with a loss: the axis goes below zero.
+        let s = columns_svg(
+            &[
+                Column {
+                    a: 450_000,
+                    ..Default::default()
+                },
+                Column {
+                    a: -80_000,
+                    ..Default::default()
+                },
+            ],
+            100,
+            euros,
+        );
+        assert!(s.contains(">€ 4.000<") && s.contains(">€ -2.000<"), "{s}");
     }
 
     #[test]

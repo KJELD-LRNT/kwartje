@@ -229,7 +229,7 @@ pub async fn build(pool: &sqlx::SqlitePool, company_id: i64, q: &Q) -> AppResult
                 ..Default::default()
             })
             .collect();
-        chart = report::columns_svg(&cs, report::hours_short);
+        chart = report::columns_svg(&cs, 60, report::hours_short);
         chart_title = format!("Uren per maand, {year}");
         legend = vec![
             ("bar-a", "Declarabel".to_string()),

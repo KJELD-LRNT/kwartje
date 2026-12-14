@@ -778,3 +778,5 @@ progress.budget.over { --pico-progress-color: var(--k-warn); color: var(--k-warn
 progress.budget.over::-webkit-progress-value { background: var(--k-warn); }
 progress.budget.over::-moz-progress-bar { background: var(--k-warn); }
 table.client-projects progress.budget { width: 8rem; margin: 0; vertical-align: middle; }
+.chart-svg .grid { stroke: var(--pico-muted-border-color); stroke-dasharray: 3 4; opacity: 0.8; }
+.chart-svg .tick.yval { font-size: 12px; font-variant-numeric: tabular-nums; }

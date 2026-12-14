@@ -51,6 +51,13 @@
 
 <p class="section-title">Bank</p>
 <div class="grid totals">
+  {% for tr in st.bank %}{% if let Some(b) = tr.balance_cents %}
+  <article class="bank-balance">
+    <small class="muted">Banksaldo{% if !tr.name.is_empty() %} · {{ tr.name }}{% endif %}</small>
+    <p class="big{% if *b < 0 %} bad{% endif %}">{{ b|amount }}</p>
+    <small>{% if let Some(d) = tr.balance_date %}op {{ d|date }} · {% endif %}{{ tr.iban }}</small>
+  </article>
+  {% endif %}{% endfor %}
   {% let trackers = st.bank %}{% include "bank/_tracker.html" %}
   {% if st.without_document > 0 %}
   <article class="attention">
