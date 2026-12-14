@@ -40,6 +40,8 @@ document.addEventListener('htmx:afterSettle', function (e) { labelTables(e.targe
 
 // Close an open menu when clicking elsewhere or pressing Escape.
 document.addEventListener('click', function (e) {
+  // A target no longer in the page was re-rendered inside a menu: keep it open.
+  if (!e.target.isConnected) return;
   document.querySelectorAll('details.menu[open]').forEach(function (d) {
     if (!d.contains(e.target)) d.removeAttribute('open');
   });
@@ -221,3 +223,88 @@ document.addEventListener('change', function (e) {
     e.target.form.submit();
   }
 });
+
+// Calendar button next to the date navigation (hours, trips): year with
+// months on the left, the days of that month on the right; clicking a day
+// goes there. Without JavaScript the panel holds a plain date field.
+(function () {
+  var MONTHS = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
+  var MONTHS_LONG = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus',
+    'september', 'oktober', 'november', 'december'];
+  var DAYS = ['ma', 'di', 'wo', 'do', 'vr', 'za', 'zo'];
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function iso(y, m, d) { return y + '-' + pad(m + 1) + '-' + pad(d); }
+  function parse(s) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || '');
+    return m ? { y: +m[1], m: +m[2] - 1, d: +m[3] } : null;
+  }
+  function daysIn(y, m) { return new Date(Date.UTC(y, m + 1, 0)).getUTCDate(); }
+  function weekday(y, m, d) { return (new Date(Date.UTC(y, m, d)).getUTCDay() + 6) % 7; } // ma = 0
+
+  function init(box) {
+    var form = box.querySelector('form');
+    var input = form.querySelector('input[name="dag"]');
+    var cal = box.querySelector('.date-jump-cal');
+    var now = new Date();
+    var todayIso = iso(now.getFullYear(), now.getMonth(), now.getDate());
+    var selected = parse(input.value) ? input.value : todayIso;
+    var view;
+
+    function render() {
+      var h = '<div class="md-cal"><div class="md-months">';
+      h += '<div class="md-year"><button type="button" class="secondary outline" data-dj="prev-year" aria-label="Vorig jaar">‹</button>' +
+        '<strong>' + view.y + '</strong><button type="button" class="secondary outline" data-dj="next-year" aria-label="Volgend jaar">›</button></div>';
+      h += '<div class="md-month-grid">';
+      for (var m = 0; m < 12; m++) {
+        h += '<button type="button" data-dj="month" data-m="' + m + '" class="md-month' + (m === view.m ? ' is-current' : '') +
+          '" aria-label="' + MONTHS_LONG[m] + ' ' + view.y + '">' + MONTHS[m] + '</button>';
+      }
+      h += '</div></div><div class="md-days"><div class="md-head">';
+      DAYS.forEach(function (d) { h += '<span>' + d + '</span>'; });
+      h += '</div><div class="md-grid">';
+      var lead = weekday(view.y, view.m, 1);
+      var prevM = view.m === 0 ? 11 : view.m - 1, prevY = view.m === 0 ? view.y - 1 : view.y;
+      var nextM = view.m === 11 ? 0 : view.m + 1, nextY = view.m === 11 ? view.y + 1 : view.y;
+      var cells = [];
+      for (var i = lead; i > 0; i--) cells.push({ y: prevY, m: prevM, d: daysIn(prevY, prevM) - i + 1, out: true });
+      for (var d = 1; d <= daysIn(view.y, view.m); d++) cells.push({ y: view.y, m: view.m, d: d });
+      var n = 1;
+      while (cells.length % 7) cells.push({ y: nextY, m: nextM, d: n++, out: true });
+      cells.forEach(function (c) {
+        var key = iso(c.y, c.m, c.d);
+        h += '<button type="button" data-dj="day" data-date="' + key + '" class="md-day' +
+          (c.out ? ' is-out' : '') + (key === selected ? ' is-on' : '') + (key === todayIso ? ' is-today' : '') +
+          '"' + (key === selected ? ' aria-current="date"' : '') +
+          ' aria-label="' + c.d + ' ' + MONTHS_LONG[c.m] + ' ' + c.y + '">' + c.d + '</button>';
+      });
+      h += '</div></div></div>';
+      cal.innerHTML = h;
+    }
+
+    cal.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-dj]');
+      if (!b) return;
+      var what = b.getAttribute('data-dj');
+      if (what === 'prev-year') view.y--;
+      else if (what === 'next-year') view.y++;
+      else if (what === 'month') view.m = +b.getAttribute('data-m');
+      else if (what === 'day') {
+        input.value = b.getAttribute('data-date');
+        form.submit();
+        return;
+      }
+      render();
+    });
+    function reset() { var s = parse(selected); view = { y: s.y, m: s.m }; render(); }
+    reset(); // ready before the first open, so it never shows empty
+    box.addEventListener('toggle', function () {
+      if (!box.open) return;
+      reset();
+      var cur = cal.querySelector('.md-day.is-on') || cal.querySelector('.md-day');
+      if (cur) cur.focus();
+    });
+  }
+  document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('[data-date-jump]').forEach(init);
+  });
+})();
