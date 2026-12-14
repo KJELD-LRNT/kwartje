@@ -325,6 +325,7 @@ details.menu > summary::after { display: none; }
 /* page title row like "Uren - 26 november 2026" with controls on the right */
 .title-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1.5rem; margin-bottom: 1.25rem; }
 .title-row h1 { display: flex; align-items: center; gap: .6rem; margin: 0; }
+.title-row h1 .h1-sub { font-size: .55em; font-weight: 600; color: var(--pico-muted-color); align-self: flex-end; padding-bottom: .3em; }
 .title-row h1 .icon { width: 1.8rem; height: 1.8rem; stroke-width: 2; }
 
 
@@ -552,6 +553,8 @@ input.multiday-locked { opacity: .65; }
 .date-jump .date-jump-panel form { margin: 0; }
 .date-jump .md-year button { width: auto; }
 .date-jump .date-jump-panel .md-cal { border: 0; min-width: 32rem; }
+.date-jump-month .date-jump-panel .md-cal { display: block; min-width: 0; width: 17rem; }
+.date-jump-month .md-months { border: 0; }
 html:not(.js) .date-jump .date-jump-panel { padding: .75rem; }
 html:not(.js) .date-jump .date-jump-panel button { width: 100%; }
 @media (max-width: 640px) {
@@ -696,3 +699,35 @@ table.report tfoot th { font-weight: 800; }
 table.report th a { text-decoration: none; color: inherit; }
 table.report th a[aria-current] { color: var(--pico-primary); }
 .note { font-size: .82rem; margin: .25rem 0; }
+
+/* Te factureren: one card per client */
+.period-filter { margin-bottom: 1rem; }
+details.period-filter:not([open]) { padding: .45rem 1rem; }
+.period-filter > summary { font-weight: 600; font-size: .92rem; }
+.period-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .75rem; margin: .75rem 0 0; }
+.period-form label { margin: 0; flex: 1 1 11rem; }
+.period-form input { margin: .25rem 0 0; }
+.period-form button { width: auto; margin: 0; }
+.unbilled-list { display: flex; flex-direction: column; gap: .75rem; }
+.unbilled-client { margin: 0; padding: 0; overflow: hidden; }
+.uc-head { display: grid; grid-template-columns: minmax(10rem, 1fr) auto auto; align-items: center; gap: 1.25rem; padding: 1rem 1.2rem; }
+.uc-who { display: flex; flex-direction: column; gap: .1rem; min-width: 0; }
+.uc-name { font-size: 1.12rem; font-weight: 700; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+.uc-name:hover { color: var(--pico-primary); text-decoration: underline; }
+.uc-figures { display: flex; gap: 1.5rem; margin: 0; }
+.uc-figures > div { display: flex; flex-direction: column; align-items: flex-end; }
+.uc-figures dt { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--pico-muted-color); margin: 0; }
+.uc-figures dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; font-size: 1.05rem; }
+.uc-figures .uc-amount dd { font-size: 1.25rem; font-weight: 800; }
+.uc-invoice { margin: 0; white-space: nowrap; }
+article.unbilled-client details.uc-spec { border: 0; border-top: 1px solid var(--pico-muted-border-color); border-radius: 0; margin: 0; padding: .55rem 1.2rem; background: var(--k-surface-2); }
+article.unbilled-client details.uc-spec[open] { padding-bottom: .9rem; }
+article.unbilled-client details.uc-spec > summary { font-weight: 600; font-size: .9rem; }
+article.unbilled-client details.uc-spec table { margin: .6rem 0 0; }
+.small-print { font-size: .85rem; margin-top: 1.25rem; }
+@media (max-width: 760px) {
+  .uc-head { grid-template-columns: 1fr; gap: .75rem; }
+  .uc-figures { justify-content: space-between; }
+  .uc-figures > div { align-items: flex-start; }
+  .uc-invoice { justify-self: stretch; text-align: center; }
+}

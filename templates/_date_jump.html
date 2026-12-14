@@ -1,15 +1,22 @@
 {# Calendar button that jumps to a date. Set before including:
    jump_action (url), jump_date (jjjj-mm-dd, highlighted), jump_key/jump_val
-   (an extra filter kept in the url). Without JavaScript the panel is a
+   (an extra filter kept in the url), jump_name ("dag" picks a day,
+   "maand" a month: the url gets maand=jjjj-mm). Without JavaScript the panel is a
    plain date field; with it, a year/month/day calendar (static/app.js). #}
-<details class="menu date-jump" data-date-jump>
-  <summary class="nav-btn" title="Naar datum" aria-label="Naar datum"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg?v={{ l.version }}#calendar"/></svg></summary>
+<details class="menu date-jump{% if jump_name == "maand" %} date-jump-month{% endif %}" data-date-jump>
+  <summary class="nav-btn" title="{% if jump_name == "maand" %}Naar maand{% else %}Naar datum{% endif %}" aria-label="{% if jump_name == "maand" %}Naar maand{% else %}Naar datum{% endif %}"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg?v={{ l.version }}#calendar"/></svg></summary>
   <div class="menu-panel date-jump-panel">
     <form method="get" action="{{ jump_action }}" class="date-jump-form">
       <input type="hidden" name="{{ jump_key }}" value="{{ jump_val }}">
+      {% if jump_name == "maand" %}
+      <label class="js-hide">Ga naar maand
+        <input type="month" name="maand" value="{{ jump_date[..7] }}" data-day="{{ jump_date }}" required>
+      </label>
+      {% else %}
       <label class="js-hide">Ga naar datum
         <input type="date" name="dag" value="{{ jump_date }}" required>
       </label>
+      {% endif %}
       <button type="submit" class="js-hide">Ga</button>
       <div class="date-jump-cal js-only"></div>
     </form>
