@@ -159,6 +159,8 @@ pub const TABLES: &[ExportTable] = &[
             col("company_id", "Bedrijf (ID)", Int),
             col("client_id", "Klant (ID)", Int),
             col("name", "Naam", Text),
+            col("budget_minutes", "Budget uren", Minutes),
+            col("budget_cents", "Budget bedrag", Money),
             col("archived_at", "Gearchiveerd op", Timestamp),
             col("created_at", "Aangemaakt op", Timestamp),
             col("updated_at", "Gewijzigd op", Timestamp),

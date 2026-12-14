@@ -14,6 +14,7 @@ use super::model::{self, Invoice, Line};
 use crate::invoice::{self, HourItem, KmItem, LineStyle};
 use crate::modules::clients::{self, Client};
 use crate::modules::companies::{CurrentCompany, VAT_CHOICES};
+use crate::modules::projects;
 use crate::web::error::redirect;
 use crate::web::filters;
 use crate::web::layout::{AuthUser, Layout, Page};
@@ -235,6 +236,8 @@ pub struct NewPage {
     pub styles: Vec<(&'static str, &'static str)>,
     pub rounding_minutes: i64,
     pub error: Option<String>,
+    /// Only the hours of this project (from a project page).
+    pub project: Option<(i64, String)>,
 }
 
 #[derive(Deserialize)]
@@ -245,6 +248,8 @@ pub struct NewQuery {
     from: String,
     #[serde(default)]
     to: String,
+    #[serde(default)]
+    project: String,
 }
 
 fn opt_date(s: &str) -> Option<String> {
@@ -263,7 +268,7 @@ pub async fn new_page(
     let (from, to) = (opt_date(&q.from), opt_date(&q.to));
     let mut conn = st.pool.acquire().await?;
     let client = clients::get(&mut conn, company.id, client_id).await?;
-    let hours = model::unbilled_hours(
+    let mut hours = model::unbilled_hours(
         &mut conn,
         company.id,
         client_id,
@@ -271,7 +276,7 @@ pub async fn new_page(
         to.as_deref(),
     )
     .await?;
-    let km = model::unbilled_km(
+    let mut km = model::unbilled_km(
         &mut conn,
         company.id,
         client_id,
@@ -279,6 +284,19 @@ pub async fn new_page(
         to.as_deref(),
     )
     .await?;
+    // From a project page: only that project's hours (trips have no project).
+    let project = match q.project.trim().parse::<i64>() {
+        Ok(id) => {
+            let p = projects::get(&mut conn, company.id, id).await?;
+            if p.client_id != client_id {
+                return Err(AppError::NotFound);
+            }
+            hours.retain(|h| h.project_id == Some(id));
+            km.clear();
+            Some((p.id, p.name))
+        }
+        Err(_) => None,
+    };
     drop(conn);
     Ok(NewPage {
         l,
@@ -310,6 +328,7 @@ pub async fn new_page(
         styles: LineStyle::ALL.iter().map(|(_, k, l)| (*k, *l)).collect(),
         rounding_minutes: company.rounding_minutes,
         error: None,
+        project,
     }
     .into_response())
 }

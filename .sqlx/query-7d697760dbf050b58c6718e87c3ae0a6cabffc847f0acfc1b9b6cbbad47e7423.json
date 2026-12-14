@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id AS \"id!\", company_id, client_id, name, archived_at, created_at, updated_at,\n                  created_by\n           FROM projects WHERE id = ? AND company_id = ?",
+  "query": "SELECT id AS \"id!\", company_id, client_id, name, budget_minutes, budget_cents,\n                  archived_at, created_at, updated_at,\n                  created_by\n           FROM projects WHERE id = ? AND company_id = ?",
   "describe": {
     "columns": [
       {
@@ -48,8 +48,30 @@
         }
       },
       {
-        "name": "archived_at",
+        "name": "budget_minutes",
         "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "budget_minutes"
+          }
+        }
+      },
+      {
+        "name": "budget_cents",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "budget_cents"
+          }
+        }
+      },
+      {
+        "name": "archived_at",
+        "ordinal": 6,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -60,7 +82,7 @@
       },
       {
         "name": "created_at",
-        "ordinal": 5,
+        "ordinal": 7,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -71,7 +93,7 @@
       },
       {
         "name": "updated_at",
-        "ordinal": 6,
+        "ordinal": 8,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -82,7 +104,7 @@
       },
       {
         "name": "created_by",
-        "ordinal": 7,
+        "ordinal": 9,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -101,10 +123,12 @@
       false,
       false,
       true,
+      true,
+      true,
       false,
       false,
       true
     ]
   },
-  "hash": "083b71a14e2ded6c4e0b773aa6570e4e1bc7abe8e4171506a1e4d0157d866b0b"
+  "hash": "7d697760dbf050b58c6718e87c3ae0a6cabffc847f0acfc1b9b6cbbad47e7423"
 }

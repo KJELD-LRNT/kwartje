@@ -1,12 +1,12 @@
 {% extends "base.html" %}
-{% block title %}Uren · {{ c.name }}{% endblock %}
+{% block title %}Uren · {% if let Some(p) = p %}{{ p.name }}{% else %}{{ c.name }}{% endif %}{% endblock %}
 {% block content %}
-{% include "clients/_head.html" %}
+{% if let Some(proj) = p %}{% include "projects/_head.html" %}{% else %}{% include "clients/_head.html" %}{% endif %}
 
 <div class="toolbar list-toolbar">
   <div class="toolbar-filter">
     {% include "_period_picker.html" %}
-    <form method="get" action="/klanten/{{ c.id }}/uren" class="inline-form">
+    <form method="get" action="{{ base }}" class="inline-form">
       {% for (k, val) in pp.hidden %}{% if k != "filter" %}<input type="hidden" name="{{ k }}" value="{{ val }}">{% endif %}{% endfor %}
       {% let q = pp.period.query() %}
       {% for part in q.split('&') %}{% if let Some((k, val)) = part.split_once('=') %}<input type="hidden" name="{{ k }}" value="{{ val }}">{% endif %}{% endfor %}
@@ -37,7 +37,7 @@
   {% for e in rows %}
     <tr>
       <td>{{ e.date|date }}</td>
-      <td><strong>{{ e.task_name }}</strong>{% if let Some(p) = e.project_name %} <small class="muted">· {{ p }}</small>{% endif %}{% if !e.description.is_empty() %}<br><small class="muted">{{ e.description }}</small>{% endif %}</td>
+      <td><strong>{{ e.task_name }}</strong>{% if p.is_none() %}{% if let Some(pn) = e.project_name %} <small class="muted">· {{ pn }}</small>{% endif %}{% endif %}{% if !e.description.is_empty() %}<br><small class="muted">{{ e.description }}</small>{% endif %}</td>
       <td>{{ e.user_name }}</td>
       <td class="num">{% if e.billable() %}{{ e.amount_cents()|amount }}{% else %}<span class="muted" title="Geen tarief: intern">–</span>{% endif %}</td>
       <td class="num">{{ e.minutes|duration }}</td>
@@ -54,7 +54,7 @@
 <dialog id="entry-dialog" class="modal" aria-labelledby="entry-dialog-title"{% if open_form %} open data-open-modal{% endif %}>
   <article>
     <header>
-      <h2 id="entry-dialog-title">Uren toevoegen · {{ c.name }}</h2>
+      <h2 id="entry-dialog-title">Uren toevoegen · {% if let Some(p) = p %}{{ p.name }}{% else %}{{ c.name }}{% endif %}</h2>
       <a href="{{ here }}" class="modal-close" data-dialog-close aria-label="Sluiten"><svg class="icon"><use href="/static/icons.svg?v={{ l.version }}#close"/></svg></a>
     </header>
     {% include "hours/_form.html" %}

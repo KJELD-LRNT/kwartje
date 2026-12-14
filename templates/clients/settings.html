@@ -19,14 +19,9 @@
     {% for p in projects %}
       <tr{% if p.archived_at.is_some() %} class="archived"{% endif %}>
         <td>
-          {% if p.archived_at.is_none() %}
-          <form method="post" action="/projecten/{{ p.id }}" class="actions">
-            <input type="hidden" name="csrf_token" value="{{ l.csrf }}">
-            <input type="text" name="name" value="{{ p.name }}" aria-label="Projectnaam" required>
-            <button type="submit" class="secondary outline">Opslaan</button>
-          </form>
-          {% else %}{{ p.name }} <small>(gearchiveerd)</small>{% endif %}
+          <a href="/projecten/{{ p.id }}">{{ p.name }}</a>{% if p.archived_at.is_some() %} <small>(gearchiveerd)</small>{% endif %}
         </td>
+        <td class="row-action">{% if p.archived_at.is_none() %}<a href="/projecten/{{ p.id }}/bewerken">Wijzigen</a>{% endif %}</td>
         <td>
           {% if p.archived_at.is_none() %}
           <form method="post" action="/projecten/{{ p.id }}/archiveren" class="inline-form" data-confirm="Project {{ p.name }} archiveren?">

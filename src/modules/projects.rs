@@ -1,8 +1,10 @@
-//! Projects: optional grouping of work per client. Managed on the client page.
+//! Projects: optional grouping of work per client, with an optional budget.
+//! Created on the client's Tarieven & projecten tab; each has its own page
+//! (see `project_pages`).
 
 use axum::extract::{Path, State};
 use axum::response::Response;
-use axum::routing::post;
+use axum::routing::{self, post};
 use axum::{Form, Router};
 use serde::{Deserialize, Serialize};
 use sqlx::{SqliteConnection, SqlitePool};
@@ -21,6 +23,9 @@ pub struct Project {
     pub company_id: i64,
     pub client_id: i64,
     pub name: String,
+    /// Optional budget: hours (as minutes) and/or amount excl. VAT.
+    pub budget_minutes: Option<i64>,
+    pub budget_cents: Option<i64>,
     pub archived_at: Option<String>,
     pub created_at: String,
     pub updated_at: String,
@@ -43,7 +48,8 @@ pub async fn list_for_client(
 ) -> AppResult<Vec<Project>> {
     Ok(sqlx::query_as!(
         Project,
-        r#"SELECT id AS "id!", company_id, client_id, name, archived_at, created_at, updated_at,
+        r#"SELECT id AS "id!", company_id, client_id, name, budget_minutes, budget_cents,
+                  archived_at, created_at, updated_at,
                   created_by
            FROM projects
            WHERE company_id = ? AND client_id = ? AND (? OR archived_at IS NULL)
@@ -51,6 +57,49 @@ pub async fn list_for_client(
         company_id,
         client_id,
         include_archived
+    )
+    .fetch_all(pool)
+    .await?)
+}
+
+/// A client's active project with its hours so far (client overview).
+#[derive(Debug, Clone)]
+pub struct ProjectSummary {
+    pub id: i64,
+    pub name: String,
+    pub budget_minutes: Option<i64>,
+    pub minutes: i64,
+    pub last_date: Option<String>,
+}
+
+impl ProjectSummary {
+    pub fn over(&self) -> bool {
+        self.budget_minutes.is_some_and(|b| self.minutes > b)
+    }
+    /// For the bar: stops at full.
+    pub fn bar(&self) -> i64 {
+        self.budget_minutes.map_or(0, |b| self.minutes.min(b))
+    }
+}
+
+pub async fn summaries_for_client(
+    pool: &SqlitePool,
+    company_id: i64,
+    client_id: i64,
+) -> AppResult<Vec<ProjectSummary>> {
+    Ok(sqlx::query_as!(
+        ProjectSummary,
+        r#"SELECT p.id AS "id!", p.name AS "name!", p.budget_minutes,
+                  COALESCE(SUM(e.minutes), 0) AS "minutes!: i64",
+                  MAX(e.date) AS "last_date?: String"
+           FROM projects p
+           LEFT JOIN time_entries e
+             ON e.project_id = p.id AND e.company_id = p.company_id AND e.archived_at IS NULL
+           WHERE p.company_id = ? AND p.client_id = ? AND p.archived_at IS NULL
+           GROUP BY p.id
+           ORDER BY p.name COLLATE NOCASE"#,
+        company_id,
+        client_id
     )
     .fetch_all(pool)
     .await?)
@@ -73,7 +122,8 @@ pub async fn options(pool: &SqlitePool, company_id: i64) -> AppResult<Vec<Projec
 pub async fn get(conn: &mut SqliteConnection, company_id: i64, id: i64) -> AppResult<Project> {
     sqlx::query_as!(
         Project,
-        r#"SELECT id AS "id!", company_id, client_id, name, archived_at, created_at, updated_at,
+        r#"SELECT id AS "id!", company_id, client_id, name, budget_minutes, budget_cents,
+                  archived_at, created_at, updated_at,
                   created_by
            FROM projects WHERE id = ? AND company_id = ?"#,
         id,
@@ -149,13 +199,42 @@ pub async fn rename(
     name: &str,
     by: i64,
 ) -> AppResult<Project> {
+    let old = {
+        let mut conn = pool.acquire().await?;
+        get(&mut conn, company_id, id).await?
+    };
+    update(
+        pool,
+        company_id,
+        id,
+        name,
+        old.budget_minutes,
+        old.budget_cents,
+        by,
+    )
+    .await
+}
+
+/// Name and budget (from the project's edit page).
+pub async fn update(
+    pool: &SqlitePool,
+    company_id: i64,
+    id: i64,
+    name: &str,
+    budget_minutes: Option<i64>,
+    budget_cents: Option<i64>,
+    by: i64,
+) -> AppResult<Project> {
     let name = clean_name(name)?;
     let now = db::now();
     let mut tx = pool.begin().await?;
     let old = get(&mut tx, company_id, id).await?;
     sqlx::query!(
-        "UPDATE projects SET name = ?, updated_at = ? WHERE id = ? AND company_id = ?",
+        "UPDATE projects SET name = ?, budget_minutes = ?, budget_cents = ?, updated_at = ?
+         WHERE id = ? AND company_id = ?",
         name,
+        budget_minutes,
+        budget_cents,
         now,
         id,
         company_id
@@ -203,12 +282,15 @@ pub async fn set_archived(
     Ok(old)
 }
 
-// ---------- handlers (forms live on the client page) ----------
+// ---------- handlers (create/rename/archive from the client page) ----------
 
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/klanten/{id}/projecten", post(create))
-        .route("/projecten/{id}", post(save))
+        .route(
+            "/projecten/{id}",
+            routing::get(super::project_pages::show).post(save),
+        )
         .route("/projecten/{id}/archiveren", post(archive))
         .route("/projecten/{id}/terugzetten", post(unarchive))
 }

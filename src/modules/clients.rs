@@ -517,6 +517,8 @@ struct ShowPage {
     l: Layout,
     c: Client,
     tab: &'static str,
+    /// Active projects with their hours so far.
+    projects: Vec<super::projects::ProjectSummary>,
     /// The client's own hourly rate, else the company default.
     rate: Option<Tariff>,
     company_rate: Option<Tariff>,
@@ -669,7 +671,9 @@ async fn show_page(
             .collect();
         crate::report::columns_svg(&cols, crate::report::hours_short)
     };
+    let projects = super::projects::summaries_for_client(&st.pool, company.id, id).await?;
     Ok(ShowPage {
+        projects,
         unbilled_minutes: groups.iter().map(|g| g.minutes).sum(),
         unbilled_hours_cents: groups
             .iter()

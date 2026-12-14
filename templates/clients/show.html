@@ -43,6 +43,30 @@
   </article>
 </section>
 
+{% if !projects.is_empty() %}
+<section>
+  <div class="actions page-head">
+    <h2>Projecten</h2>
+    <a href="/klanten/{{ c.id }}/tarieven">Beheren ›</a>
+  </div>
+  <div class="table-wrap">
+  <table class="client-projects">
+    <thead><tr><th>Project</th><th class="num">Uren</th><th>Budget</th><th>Laatst gewerkt</th></tr></thead>
+    <tbody>
+    {% for p in projects %}
+      <tr>
+        <td><a href="/projecten/{{ p.id }}"><strong>{{ p.name }}</strong></a></td>
+        <td class="num">{{ p.minutes|duration }}</td>
+        <td>{% if let Some(b) = p.budget_minutes %}<progress class="budget{% if p.over() %} over{% endif %}" value="{{ p.bar() }}" max="{{ b }}" title="{{ p.minutes|duration }} van {{ b|duration }} uur"></progress> <small class="muted">van {{ b|duration }}</small>{% else %}<span class="muted">–</span>{% endif %}</td>
+        <td>{% if let Some(d) = p.last_date %}{{ d|date }}{% else %}<span class="muted">–</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endif %}
+
 <section>
   <h2>Gegevens</h2>
 <div class="grid">

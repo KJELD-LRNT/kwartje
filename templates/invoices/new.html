@@ -2,6 +2,7 @@
 {% block title %}Nieuwe factuur{% endblock %}
 {% block content %}
 <h1>Nieuwe factuur voor {{ client.name }}</h1>
+{% if let Some((pid, pname)) = project %}<p class="muted">Alleen de uren van project <a href="/projecten/{{ pid }}">{{ pname }}</a>. <a href="/facturen/nieuw?klant={{ client.id }}">Alles van deze klant</a></p>{% endif %}
 {% if hours.is_empty() && km.is_empty() %}
 <p>Er is niets te factureren voor deze klant.</p>
 <a href="/te-factureren" role="button" class="secondary">Terug naar Te factureren</a>

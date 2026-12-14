@@ -467,8 +467,9 @@ pub(super) async fn create(
     )))
 }
 
-/// What the "Uren toevoegen" window needs on another page (a client's
-/// Uren tab): an empty entry for today with that client filled in.
+/// What the "Uren toevoegen" window needs on another page (a client's or
+/// project's Uren tab): an empty entry for today with that client (and
+/// project) filled in.
 pub struct NewEntry {
     pub f: EntryForm,
     pub users: Vec<UserOption>,
@@ -481,12 +482,14 @@ pub async fn new_entry(
     company_id: i64,
     user: &AuthUser,
     client_id: i64,
+    project_id: Option<i64>,
     terug: &str,
 ) -> AppResult<NewEntry> {
     let f = EntryForm {
         date: format::iso_date(format::today()),
         user_id: users::default_worker(&st.pool, user.id).await?.to_string(),
         client_id: client_id.to_string(),
+        project_id: project_id.map(|p| p.to_string()).unwrap_or_default(),
         tariff: "auto".into(),
         terug: back_path(terug).unwrap_or("").to_string(),
         ..Default::default()

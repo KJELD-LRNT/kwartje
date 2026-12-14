@@ -363,6 +363,38 @@ pub async fn rows_for_client(
     .await?)
 }
 
+/// The project's hours between two dates (inclusive), newest first.
+pub async fn rows_for_project(
+    pool: &SqlitePool,
+    company_id: i64,
+    project_id: i64,
+    from: &str,
+    to: &str,
+) -> AppResult<Vec<EntryRow>> {
+    Ok(sqlx::query_as!(
+        EntryRow,
+        r#"SELECT e.id AS "id!", e.date, e.user_id, u.name AS user_name, k.name AS task_name,
+                  e.client_id, c.name AS "client_name?", p.name AS "project_name?",
+                  t.name AS "tariff_name?", e.minutes, e.description, e.price_cents,
+                  e.invoice_line_id
+           FROM time_entries e
+           JOIN users u ON u.id = e.user_id
+           JOIN tasks k ON k.id = e.task_id
+           LEFT JOIN clients c ON c.id = e.client_id
+           LEFT JOIN projects p ON p.id = e.project_id
+           LEFT JOIN tariffs t ON t.id = e.tariff_id
+           WHERE e.company_id = ? AND e.project_id = ? AND e.archived_at IS NULL
+             AND e.date BETWEEN ? AND ?
+           ORDER BY e.date DESC, e.id DESC"#,
+        company_id,
+        project_id,
+        from,
+        to
+    )
+    .fetch_all(pool)
+    .await?)
+}
+
 /// Total minutes in a date range for the company (optionally one user).
 pub async fn minutes_between(
     pool: &SqlitePool,

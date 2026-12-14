@@ -1,0 +1,12 @@
+{# Header and tabs of a project's pages; needs `proj`, `c` and `tab`. #}
+<div class="actions page-head client-head">
+  <hgroup>
+    <h1>{{ proj.name }}</h1>
+    <p>Project van <a href="/klanten/{{ c.id }}">{{ c.name }}</a>{% if proj.archived_at.is_some() %} · <span class="status draft">gearchiveerd</span>{% endif %}</p>
+  </hgroup>
+  {% if proj.archived_at.is_none() %}<a href="/projecten/{{ proj.id }}/bewerken" role="button" class="secondary">Wijzigen</a>{% endif %}
+</div>
+<nav class="rtabs" aria-label="Project">
+  <a href="/projecten/{{ proj.id }}"{% if tab == "overzicht" %} aria-current="page"{% endif %}>Overzicht</a>
+  <a href="/projecten/{{ proj.id }}/uren"{% if tab == "uren" %} aria-current="page"{% endif %}>Uren</a>
+</nav>
