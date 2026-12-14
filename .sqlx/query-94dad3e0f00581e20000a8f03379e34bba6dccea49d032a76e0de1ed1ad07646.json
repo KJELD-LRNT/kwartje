@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE projects SET name = ?, budget_minutes = ?, budget_cents = ?, updated_at = ?\n         WHERE id = ? AND company_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "94dad3e0f00581e20000a8f03379e34bba6dccea49d032a76e0de1ed1ad07646"
+}

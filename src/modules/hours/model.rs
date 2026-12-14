@@ -363,38 +363,36 @@ pub async fn rows_for_client(
     .await?)
 }
 
-pub struct ClientSummary {
-    pub year: i32,
-    pub minutes_this_year: i64,
-    pub unbilled_minutes: i64,
-    pub unbilled_cents: i64,
-}
-
-pub async fn client_summary(
+/// The project's hours between two dates (inclusive), newest first.
+pub async fn rows_for_project(
     pool: &SqlitePool,
     company_id: i64,
-    client_id: i64,
-) -> AppResult<ClientSummary> {
-    let year = format::today().year();
-    let (from, to) = (format!("{year:04}-01-01"), format!("{year:04}-12-31"));
-    let minutes: i64 = sqlx::query_scalar!(
-        r#"SELECT COALESCE(SUM(minutes), 0) AS "m!: i64" FROM time_entries
-           WHERE company_id = ? AND client_id = ? AND archived_at IS NULL AND date BETWEEN ? AND ?"#,
+    project_id: i64,
+    from: &str,
+    to: &str,
+) -> AppResult<Vec<EntryRow>> {
+    Ok(sqlx::query_as!(
+        EntryRow,
+        r#"SELECT e.id AS "id!", e.date, e.user_id, u.name AS user_name, k.name AS task_name,
+                  e.client_id, c.name AS "client_name?", p.name AS "project_name?",
+                  t.name AS "tariff_name?", e.minutes, e.description, e.price_cents,
+                  e.invoice_line_id
+           FROM time_entries e
+           JOIN users u ON u.id = e.user_id
+           JOIN tasks k ON k.id = e.task_id
+           LEFT JOIN clients c ON c.id = e.client_id
+           LEFT JOIN projects p ON p.id = e.project_id
+           LEFT JOIN tariffs t ON t.id = e.tariff_id
+           WHERE e.company_id = ? AND e.project_id = ? AND e.archived_at IS NULL
+             AND e.date BETWEEN ? AND ?
+           ORDER BY e.date DESC, e.id DESC"#,
         company_id,
-        client_id,
+        project_id,
         from,
         to
     )
-    .fetch_one(pool)
-    .await?;
-    let groups =
-        crate::modules::unbilled::groups(pool, company_id, Some(client_id), None, None).await?;
-    Ok(ClientSummary {
-        year,
-        minutes_this_year: minutes,
-        unbilled_minutes: groups.iter().map(|g| g.minutes).sum(),
-        unbilled_cents: groups.iter().map(|g| g.amount_cents).sum(),
-    })
+    .fetch_all(pool)
+    .await?)
 }
 
 /// Total minutes in a date range for the company (optionally one user).

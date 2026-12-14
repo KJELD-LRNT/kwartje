@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}{{ proj.name }}{% endblock %}
+{% block content %}
+{% include "projects/_head.html" %}
+
+<section>
+  <div class="actions page-head">
+    <h2>{% if hours_budget.is_some() || amount_budget.is_some() %}Budget{% else %}Totaal{% endif %}</h2>
+    {% if proj.archived_at.is_none() && c.archived_at.is_none() %}<div class="actions">
+      <a href="/projecten/{{ proj.id }}/uren?nieuw=1" role="button" class="secondary"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg?v={{ l.version }}#plus"/></svg> Uren toevoegen…</a>
+      {% if unbilled_minutes > 0 %}<a href="/facturen/nieuw?klant={{ c.id }}&amp;project={{ proj.id }}" role="button">Factuur maken</a>{% endif %}
+    </div>{% endif %}
+  </div>
+  <div class="grid totals sum-tiles">
+    <article>
+      <small class="muted">Besteed</small>
+      <p class="big">{{ minutes|duration }}</p>
+      {% if let Some(b) = hours_budget %}
+      <small class="muted">van {{ b.total|duration }} uur{% if b.over() %} · <span class="status warn">{{ (b.used - b.total)|duration }} over budget</span>{% else %} · {{ b.pct() }}%{% endif %}</small>
+      <progress class="budget{% if b.over() %} over{% endif %}" value="{{ b.bar() }}" max="{{ b.total }}"></progress>
+      {% else %}<small class="muted">{% if let Some(d) = first_date %}sinds {{ d|date }}{% else %}nog geen uren{% endif %}</small>{% endif %}
+    </article>
+    <article>
+      <small class="muted">Waarde</small>
+      <p class="big">{{ value_cents|amount }}</p>
+      {% if let Some(b) = amount_budget %}
+      <small class="muted">van {{ b.total|amount }}{% if b.over() %} · <span class="status warn">{{ (b.used - b.total)|amount }} over budget</span>{% else %} · {{ b.pct() }}%{% endif %}</small>
+      <progress class="budget{% if b.over() %} over{% endif %}" value="{{ b.bar() }}" max="{{ b.total }}"></progress>
+      {% else %}<small class="muted">excl. btw</small>{% endif %}
+    </article>
+    <article><small class="muted">Gefactureerd</small><p class="big">{% if invoiced_cents > 0 %}{{ invoiced_cents|amount }}{% else %}–{% endif %}</p><small class="muted">excl. btw</small></article>
+    <article class="sum-total"><small class="muted">Te factureren</small><p class="big">{% if unbilled_cents > 0 %}{{ unbilled_cents|amount }}{% else %}–{% endif %}</p><small class="muted">{% if unbilled_minutes > 0 %}{{ unbilled_minutes|duration }} uur · {% endif %}excl. btw</small></article>
+  </div>
+  {% if hours_budget.is_none() && amount_budget.is_none() && proj.archived_at.is_none() %}
+  <p class="muted"><small>Geen budget ingesteld. <a href="/projecten/{{ proj.id }}/bewerken">Budget instellen</a> om te zien hoeveel er nog over is.</small></p>
+  {% endif %}
+</section>
+
+{% if tasks.is_empty() %}
+<article class="empty-state">
+  <svg class="icon" aria-hidden="true"><use href="/static/icons.svg?v={{ l.version }}#clock"/></svg>
+  <p><strong>Nog geen uren op dit project.</strong></p>
+</article>
+{% else %}
+<div class="grid">
+<section>
+  <h2>Per taak</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Taak</th><th class="num">Uren</th><th class="num">Bedrag</th></tr></thead>
+    <tbody>
+    {% for t in tasks %}
+      <tr><td>{{ t.name }}</td><td class="num">{{ t.minutes|duration }}</td><td class="num">{% if t.amount_cents > 0 %}{{ t.amount_cents|amount }}{% else %}<span class="muted">–</span>{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+    <tfoot><tr><th>Totaal</th><th class="num">{{ minutes|duration }}</th><th class="num">{{ value_cents|amount }}</th></tr></tfoot>
+  </table>
+  </div>
+</section>
+<section>
+  <h2>Per medewerker</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Wie</th><th class="num">Uren</th><th class="num">Deze maand</th></tr></thead>
+    <tbody>
+    {% for p in people %}
+      <tr><td>{{ p.name }}</td><td class="num">{{ p.minutes|duration }}</td><td class="num">{% if p.month_minutes > 0 %}{{ p.month_minutes|duration }}{% else %}<span class="muted">–</span>{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if let Some(d) = last_date %}<p class="muted"><small>Laatst gewerkt op {{ d|date }}. <a href="/projecten/{{ proj.id }}/uren?periode=ytd">Alle uren dit jaar</a></small></p>{% endif %}
+</section>
+</div>
+{% endif %}
+{% endblock %}

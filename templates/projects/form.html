@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}{{ proj.name }} wijzigen{% endblock %}
+{% block content %}
+<h1>{{ proj.name }} wijzigen</h1>
+<p class="muted">Project van <a href="/klanten/{{ c.id }}">{{ c.name }}</a></p>
+<form method="post" action="/projecten/{{ proj.id }}/bewerken">
+  <input type="hidden" name="csrf_token" value="{{ l.csrf }}">
+  <label>Naam *
+    <input type="text" name="name" value="{{ f.name }}" required maxlength="200"{% if !err("name").is_empty() %} aria-invalid="true"{% endif %}>
+  </label>
+  {% if !err("name").is_empty() %}<small class="field-error">{{ err("name") }}</small>{% endif %}
+  <fieldset>
+    <legend>Budget <small class="muted">(optioneel)</small></legend>
+    <div class="grid">
+      <div>
+        <label>Uren
+          <input type="text" name="budget_hours" value="{{ f.budget_hours }}" inputmode="decimal" placeholder="bijv. 120"{% if !err("budget_hours").is_empty() %} aria-invalid="true"{% endif %}>
+        </label>
+        {% if !err("budget_hours").is_empty() %}<small class="field-error">{{ err("budget_hours") }}</small>{% endif %}
+      </div>
+      <div>
+        <label>Bedrag excl. btw
+          <input type="text" name="budget_amount" value="{{ f.budget_amount }}" inputmode="decimal" placeholder="bijv. 13.200,00"{% if !err("budget_amount").is_empty() %} aria-invalid="true"{% endif %}>
+        </label>
+        {% if !err("budget_amount").is_empty() %}<small class="field-error">{{ err("budget_amount") }}</small>{% endif %}
+      </div>
+    </div>
+    <small class="muted">Alleen ter controle: Kwartje laat zien hoeveel er besteed is, maar houdt niets tegen.</small>
+  </fieldset>
+  <div class="actions">
+    <button type="submit">Opslaan</button>
+    <a href="/projecten/{{ proj.id }}" role="button" class="secondary outline">Annuleren</a>
+  </div>
+</form>
+{% endblock %}

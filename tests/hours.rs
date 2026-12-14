@@ -483,7 +483,6 @@ async fn other_companys_entries_and_tasks_are_off_limits() {
         .log(&[("date", "2026-11-24"), ("task_id", &s), ("duration", "1")])
         .await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
-    let _ = x.company;
 }
 
 #[tokio::test]
@@ -576,7 +575,25 @@ async fn te_factureren_lists_only_billable_uninvoiced_hours() {
 
     // client page summary; its hours are on the Uren tab
     let page = x.app.get(&format!("/klanten/{}", x.client_b)).await;
-    assert!(page.body.contains("€ 142,50 excl. btw"));
+    assert!(
+        page.body.contains("<p class=\"big\">€ 142,50</p>"),
+        "{}",
+        page.body
+    );
+    assert!(page.body.contains("1:30 uur"), "open hours");
+    assert!(page.body.contains("Uren in 2"), "year overview");
+    let page = x
+        .app
+        .get(&format!("/klanten/{}?jaar=2026", x.client_b))
+        .await;
+    assert!(page.body.contains("Uren in 2026") && page.body.contains("<svg"));
+    assert!(page.body.contains("6:30"), "1:30 + 5:00 in 2026");
+    assert!(page.body.contains("€ 617,50"), "value of 6:30 × € 95");
+    let page = x
+        .app
+        .get(&format!("/klanten/{}?jaar=2025", x.client_b))
+        .await;
+    assert!(page.body.contains("Geen uren in 2025"));
     assert!(page.body.contains(&format!("/klanten/{}/uren", x.client_b)));
 
     // Klant › Uren: November, the archived entry is not there
@@ -825,4 +842,215 @@ async fn several_days_are_saved_all_or_none() {
         .await;
     assert_eq!(r.status, StatusCode::SEE_OTHER);
     assert_eq!(x.app.count("SELECT COUNT(*) FROM time_entries").await, 1);
+}
+
+#[tokio::test]
+async fn add_hours_from_the_client_page() {
+    let mut x = fx().await;
+    let tab = format!("/klanten/{}/uren?periode=2026-11", x.client_a);
+    let page = x.app.get(&tab).await;
+    assert_eq!(page.status, StatusCode::OK);
+    assert!(page.body.contains("id=\"entry-dialog\""));
+    assert!(page.body.contains("Uren toevoegen"));
+    // This client filled in, and the way back to this page.
+    assert!(page.body.contains(&format!(
+        "<option value=\"{}\" selected>Klant A</option>",
+        x.client_a
+    )));
+    assert!(page.body.contains("name=\"terug\""));
+    assert!(!page.body.contains("data-open-modal"));
+    let open = x.app.get(&format!("{tab}&nieuw=1")).await;
+    assert!(open.body.contains("data-open-modal"));
+
+    // Saving comes back to the client page.
+    let client = x.client_a.to_string();
+    let task = x.scouting.to_string();
+    let r = x
+        .log(&[
+            ("date", "2026-11-10"),
+            ("task_id", &task),
+            ("client_id", &client),
+            ("duration", "1:00"),
+            ("terug", &tab),
+        ])
+        .await;
+    assert_eq!(r.status, StatusCode::SEE_OTHER, "{}", r.body);
+    assert_eq!(r.location.as_deref(), Some(tab.as_str()));
+    let page = x.app.get(&tab).await;
+    assert!(page.body.contains("Scouting"));
+
+    // Never to another site.
+    for bad in ["https://example.com/", "//example.com/", "/\\example.com"] {
+        let r = x
+            .log(&[
+                ("date", "2026-11-11"),
+                ("task_id", &task),
+                ("client_id", &client),
+                ("duration", "1:00"),
+                ("terug", bad),
+            ])
+            .await;
+        assert_eq!(r.status, StatusCode::SEE_OTHER, "{}", r.body);
+        assert!(
+            r.location.as_deref().unwrap().starts_with("/uren?"),
+            "{bad}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn project_pages() {
+    let mut x = fx().await;
+    let ca = x.client_a.to_string();
+    x.app.get(&format!("/klanten/{ca}/tarieven")).await;
+    x.app
+        .post(
+            &format!("/klanten/{ca}/projecten"),
+            &[("name", "Nieuwe webwinkel")],
+        )
+        .await;
+    let project = x.app.last_id("projects").await;
+    let pid = project.to_string();
+    let task = x.scouting.to_string();
+    for (date, dur) in [("2026-11-10", "2:00"), ("2026-11-12", "1:30")] {
+        let r = x
+            .log(&[
+                ("date", date),
+                ("task_id", &task),
+                ("client_id", &ca),
+                ("project_id", &pid),
+                ("duration", dur),
+            ])
+            .await;
+        assert_eq!(r.status, StatusCode::SEE_OTHER, "{}", r.body);
+    }
+    // Same client, no project: not on the project page.
+    x.log(&[
+        ("date", "2026-11-11"),
+        ("task_id", &task),
+        ("client_id", &ca),
+        ("duration", "5:00"),
+    ])
+    .await;
+
+    // Overview: 3:30 at € 110 = € 385,00, all still to invoice.
+    let page = x.app.get(&format!("/projecten/{pid}")).await;
+    assert_eq!(page.status, StatusCode::OK);
+    assert!(page.body.contains("Nieuwe webwinkel"));
+    assert!(page.body.contains("3:30"));
+    assert!(page.body.contains("€ 385,00"));
+    assert!(page.body.contains("Geen budget ingesteld"));
+    assert!(page
+        .body
+        .contains(&format!("/facturen/nieuw?klant={ca}&amp;project={pid}")));
+    // Listed (and linked) on the client's overview.
+    let client = x.app.get(&format!("/klanten/{ca}")).await;
+    assert!(client.body.contains(&format!("href=\"/projecten/{pid}\"")));
+
+    // Budget: 3 hours → over by 0:30; amount € 1.000 → 39%.
+    x.app.get(&format!("/projecten/{pid}/bewerken")).await;
+    let r = x
+        .app
+        .post(
+            &format!("/projecten/{pid}/bewerken"),
+            &[("name", "Nieuwe webwinkel"), ("budget_hours", "veel")],
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(r.body.contains("Vul het aantal uren in"));
+    let r = x
+        .app
+        .post(
+            &format!("/projecten/{pid}/bewerken"),
+            &[
+                ("name", "Nieuwe webwinkel"),
+                ("budget_hours", "3"),
+                ("budget_amount", "1.000"),
+            ],
+        )
+        .await;
+    assert_eq!(r.location, Some(format!("/projecten/{pid}")));
+    let (m, c): (Option<i64>, Option<i64>) =
+        sqlx::query_as("SELECT budget_minutes, budget_cents FROM projects WHERE id = ?")
+            .bind(project)
+            .fetch_one(&x.app.pool)
+            .await
+            .unwrap();
+    assert_eq!((m, c), (Some(180), Some(100_000)));
+    let page = x.app.get(&format!("/projecten/{pid}")).await;
+    assert!(page.body.contains("0:30 over budget"), "{}", page.body);
+    assert!(page.body.contains("39%"));
+    // Renaming from the client page keeps the budget.
+    x.app.get(&format!("/klanten/{ca}/tarieven")).await;
+    x.app
+        .post(&format!("/projecten/{pid}"), &[("name", "Webwinkel")])
+        .await;
+    let m: Option<i64> = sqlx::query_scalar("SELECT budget_minutes FROM projects WHERE id = ?")
+        .bind(project)
+        .fetch_one(&x.app.pool)
+        .await
+        .unwrap();
+    assert_eq!(m, Some(180));
+
+    // Uren tab: only this project's hours, project filled in the window.
+    let tab = x
+        .app
+        .get(&format!("/projecten/{pid}/uren?periode=2026-11"))
+        .await;
+    assert_eq!(tab.status, StatusCode::OK);
+    assert!(tab.body.contains("3:30"));
+    assert!(!tab.body.contains("5:00"));
+    assert!(tab
+        .body
+        .contains(&format!("<option value=\"{pid}\" selected>")));
+    let csv = x
+        .app
+        .get(&format!("/projecten/{pid}/uren.csv?periode=2026-11"))
+        .await;
+    assert_eq!(csv.status, StatusCode::OK);
+    assert_eq!(csv.body.matches("\r\n").count(), 3, "{}", csv.body);
+
+    // New invoice from the project: only its hours.
+    let inv = x
+        .app
+        .get(&format!("/facturen/nieuw?klant={ca}&project={pid}"))
+        .await;
+    assert_eq!(inv.status, StatusCode::OK);
+    assert_eq!(inv.body.matches("name=\"uren\"").count(), 2);
+    let all = x.app.get(&format!("/facturen/nieuw?klant={ca}")).await;
+    assert_eq!(all.body.matches("name=\"uren\"").count(), 3);
+    // A project of another client does not fit.
+    let other = x
+        .app
+        .get(&format!(
+            "/facturen/nieuw?klant={}&project={pid}",
+            x.client_b
+        ))
+        .await;
+    assert_eq!(other.status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn another_companys_project_pages_are_off_limits() {
+    let mut x = fx().await;
+    let ca = x.client_a.to_string();
+    x.app.get(&format!("/klanten/{ca}/tarieven")).await;
+    x.app
+        .post(&format!("/klanten/{ca}/projecten"), &[("name", "Geheim")])
+        .await;
+    let pid = x.app.last_id("projects").await;
+    let other = x.app.create_company("Ander B.V.", "AND").await;
+    x.app.select_company(other).await;
+    for path in [
+        format!("/projecten/{pid}"),
+        format!("/projecten/{pid}/uren"),
+        format!("/projecten/{pid}/uren.csv"),
+        format!("/projecten/{pid}/bewerken"),
+    ] {
+        assert_eq!(
+            x.app.get(&path).await.status,
+            StatusCode::NOT_FOUND,
+            "{path}"
+        );
+    }
 }

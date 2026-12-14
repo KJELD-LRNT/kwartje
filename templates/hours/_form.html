@@ -1,6 +1,7 @@
 <form method="post" action="{{ form_action() }}" class="entry-form" hx-sync="this:replace">
   <input type="hidden" name="csrf_token" value="{{ l.csrf }}">
   {% if !f.entry.is_empty() %}<input type="hidden" name="entry" value="{{ f.entry }}">{% endif %}
+  {% if !f.terug.is_empty() %}<input type="hidden" name="terug" value="{{ f.terug }}">{% endif %}
   <div class="grid">
     <div>
       <label>Datum

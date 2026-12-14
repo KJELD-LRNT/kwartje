@@ -12,7 +12,6 @@ use sqlx::{SqliteConnection, SqlitePool};
 use tower_sessions::Session;
 
 use super::companies::{CurrentCompany, VAT_CHOICES};
-use super::projects::{self, Project};
 use super::tariffs::{self, RateForm, Tariff};
 use crate::web::error::redirect;
 use crate::web::filters;
@@ -517,14 +516,34 @@ async fn save_rate(
 struct ShowPage {
     l: Layout,
     c: Client,
-    projects: Vec<Project>,
-    tariffs: Vec<super::tariffs::TariffRow>,
+    tab: &'static str,
+    /// Active projects with their hours so far.
+    projects: Vec<super::projects::ProjectSummary>,
     /// The client's own hourly rate, else the company default.
     rate: Option<Tariff>,
     company_rate: Option<Tariff>,
-    summary: super::hours::ClientSummary,
-    invoices: Vec<super::invoices::list::Row>,
-    documents: Vec<super::documents::Document>,
+    /// Not invoiced yet (all time): hours and charged km.
+    unbilled_minutes: i64,
+    unbilled_hours_cents: i64,
+    unbilled_km: i64,
+    unbilled_km_cents: i64,
+    /// The year shown in the year overview.
+    year: i32,
+    year_minutes: i64,
+    year_billable_minutes: i64,
+    year_value_cents: i64,
+    chart: String,
+}
+
+impl ShowPage {
+    fn unbilled_cents(&self) -> i64 {
+        self.unbilled_hours_cents + self.unbilled_km_cents
+    }
+}
+
+#[derive(Deserialize)]
+struct ShowQuery {
+    jaar: Option<i32>,
 }
 
 #[derive(Deserialize)]
@@ -596,36 +615,89 @@ async fn show_page(
     Page(l): Page,
     CurrentCompany(company): CurrentCompany,
     Path(id): Path<i64>,
+    Query(q): Query<ShowQuery>,
 ) -> AppResult<ShowPage> {
+    let today = format::today();
     let (c, rate, company_rate) = {
         let mut conn = st.pool.acquire().await?;
-        let today = format::iso_date(format::today());
+        let today = format::iso_date(today);
         let c = get(&mut conn, company.id, id).await?;
         let rate = tariffs::default_hour(&mut conn, company.id, Some(id), &today).await?;
         let company_rate = tariffs::default_hour(&mut conn, company.id, None, &today).await?;
         (c, rate, company_rate)
     };
+    let groups = super::unbilled::groups(&st.pool, company.id, Some(id), None, None).await?;
+    let year = q
+        .jaar
+        .filter(|y| (2000..=2100).contains(y))
+        .unwrap_or_else(|| today.year());
+    let entries = super::hours::rows_for_client(
+        &st.pool,
+        company.id,
+        id,
+        &format!("{year:04}-01-01"),
+        &format!("{year:04}-12-31"),
+    )
+    .await?;
+    // Hours per month, billable (a) and not (b).
+    let mut months = [(0i64, 0i64); 12];
+    for e in &entries {
+        if let Some(m) = crate::report::month_of(&e.date) {
+            if e.billable() {
+                months[m - 1].0 += e.minutes;
+            } else {
+                months[m - 1].1 += e.minutes;
+            }
+        }
+    }
+    let chart = if entries.is_empty() {
+        String::new()
+    } else {
+        let cols: Vec<crate::report::Column> = months
+            .iter()
+            .enumerate()
+            .map(|(i, (a, b))| crate::report::Column {
+                label: crate::report::MONTHS_SHORT[i].into(),
+                a: *a,
+                b: *b,
+                title: format!(
+                    "{} {year}: {} uur, waarvan {} declarabel",
+                    super::reports::month_label(i + 1),
+                    format::duration(a + b),
+                    format::duration(*a)
+                ),
+                ..Default::default()
+            })
+            .collect();
+        crate::report::columns_svg(&cols, crate::report::hours_short)
+    };
+    let projects = super::projects::summaries_for_client(&st.pool, company.id, id).await?;
     Ok(ShowPage {
+        projects,
+        unbilled_minutes: groups.iter().map(|g| g.minutes).sum(),
+        unbilled_hours_cents: groups
+            .iter()
+            .flat_map(|g| &g.lines)
+            .map(|l| l.amount_cents)
+            .sum(),
+        unbilled_km: groups.iter().map(|g| g.km).sum(),
+        unbilled_km_cents: groups
+            .iter()
+            .flat_map(|g| &g.km_lines)
+            .map(|k| k.amount_cents)
+            .sum(),
+        year,
+        year_minutes: entries.iter().map(|e| e.minutes).sum(),
+        year_billable_minutes: entries
+            .iter()
+            .filter(|e| e.billable())
+            .map(|e| e.minutes)
+            .sum(),
+        year_value_cents: entries.iter().map(|e| e.amount_cents()).sum(),
+        chart,
+        tab: "overzicht",
         rate,
         company_rate,
-        projects: projects::list_for_client(&st.pool, company.id, id, true).await?,
-        // The hourly rate itself is shown above; list the other tariffs.
-        tariffs: tariffs::list_for_client(&st.pool, company.id, id)
-            .await?
-            .into_iter()
-            .filter(|t| !(t.is_default && t.unit == "hour"))
-            .collect(),
-        summary: super::hours::client_summary(&st.pool, company.id, id).await?,
-        invoices: super::invoices::list::rows(&st.pool, company.id, Some(id)).await?,
-        documents: super::documents::list(
-            &st.pool,
-            company.id,
-            &super::documents::ListFilter {
-                client_id: Some(id),
-                ..Default::default()
-            },
-        )
-        .await?,
         l,
         c,
     })

@@ -769,3 +769,12 @@ details.pp { position: relative; }
   .pp-months { grid-template-columns: repeat(4, 1fr); }
   .pp-quick { grid-template-columns: repeat(2, 1fr); }
 }
+.sum-tiles .sum-total { border-left: 4px solid var(--pico-primary); }
+.client-unbilled .page-head h2, section > .page-head h2 { margin: 0; }
+
+/* Project budget bars */
+progress.budget { margin: 0.5rem 0 0; height: 0.4rem; }
+progress.budget.over { --pico-progress-color: var(--k-warn); color: var(--k-warn); }
+progress.budget.over::-webkit-progress-value { background: var(--k-warn); }
+progress.budget.over::-moz-progress-bar { background: var(--k-warn); }
+table.client-projects progress.budget { width: 8rem; margin: 0; vertical-align: middle; }

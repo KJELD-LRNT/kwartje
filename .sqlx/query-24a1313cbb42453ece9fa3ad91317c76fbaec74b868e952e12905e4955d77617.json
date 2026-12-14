@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id AS \"id!\", company_id, client_id, name, archived_at, created_at, updated_at,\n                  created_by\n           FROM projects\n           WHERE company_id = ? AND client_id = ? AND (? OR archived_at IS NULL)\n           ORDER BY archived_at IS NOT NULL, name COLLATE NOCASE",
+  "query": "SELECT id AS \"id!\", company_id, client_id, name, budget_minutes, budget_cents,\n                  archived_at, created_at, updated_at,\n                  created_by\n           FROM projects\n           WHERE company_id = ? AND client_id = ? AND (? OR archived_at IS NULL)\n           ORDER BY archived_at IS NOT NULL, name COLLATE NOCASE",
   "describe": {
     "columns": [
       {
@@ -48,8 +48,30 @@
         }
       },
       {
-        "name": "archived_at",
+        "name": "budget_minutes",
         "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "budget_minutes"
+          }
+        }
+      },
+      {
+        "name": "budget_cents",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "budget_cents"
+          }
+        }
+      },
+      {
+        "name": "archived_at",
+        "ordinal": 6,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -60,7 +82,7 @@
       },
       {
         "name": "created_at",
-        "ordinal": 5,
+        "ordinal": 7,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -71,7 +93,7 @@
       },
       {
         "name": "updated_at",
-        "ordinal": 6,
+        "ordinal": 8,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -82,7 +104,7 @@
       },
       {
         "name": "created_by",
-        "ordinal": 7,
+        "ordinal": 9,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -101,10 +123,12 @@
       false,
       false,
       true,
+      true,
+      true,
       false,
       false,
       true
     ]
   },
-  "hash": "a39dc705c105de08f5fd7a0cf6401da224cbbb7471897940ce6dad7cfea92f34"
+  "hash": "24a1313cbb42453ece9fa3ad91317c76fbaec74b868e952e12905e4955d77617"
 }

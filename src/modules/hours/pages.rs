@@ -429,6 +429,9 @@ pub(super) async fn create(
             ),
         )
         .await?;
+        if let Some(back) = back_path(&f.terug) {
+            return Ok(redirect(back));
+        }
         return Ok(redirect(&format!(
             "/uren?week={}&gebruiker={}",
             week_param(format::week_start(first)),
@@ -454,11 +457,50 @@ pub(super) async fn create(
         ),
     )
     .await?;
+    if let Some(back) = back_path(&f.terug) {
+        return Ok(redirect(back));
+    }
     Ok(redirect(&format!(
         "/uren?dag={}&gebruiker={}",
         format::iso_date(date),
         p.user_id
     )))
+}
+
+/// What the "Uren toevoegen" window needs on another page (a client's or
+/// project's Uren tab): an empty entry for today with that client (and
+/// project) filled in.
+pub struct NewEntry {
+    pub f: EntryForm,
+    pub users: Vec<UserOption>,
+    pub tasks: Vec<TaskOption>,
+    pub deps: Deps,
+}
+
+pub async fn new_entry(
+    st: &AppState,
+    company_id: i64,
+    user: &AuthUser,
+    client_id: i64,
+    project_id: Option<i64>,
+    terug: &str,
+) -> AppResult<NewEntry> {
+    let f = EntryForm {
+        date: format::iso_date(format::today()),
+        user_id: users::default_worker(&st.pool, user.id).await?.to_string(),
+        client_id: client_id.to_string(),
+        project_id: project_id.map(|p| p.to_string()).unwrap_or_default(),
+        tariff: "auto".into(),
+        terug: back_path(terug).unwrap_or("").to_string(),
+        ..Default::default()
+    };
+    let (deps, _, _) = work_out(&st.pool, company_id, &f, None).await?;
+    Ok(NewEntry {
+        users: users::workers(&st.pool).await?,
+        tasks: tasks::options(&st.pool, company_id).await?,
+        deps,
+        f,
+    })
 }
 
 pub(super) async fn suggestion(
@@ -509,6 +551,7 @@ pub(super) async fn edit_page(
         description: e.description.clone(),
         entry: e.id.to_string(),
         dates: String::new(),
+        terug: String::new(),
     };
     let (deps, _, _) = work_out(&st.pool, company.id, &f, Some(&e)).await?;
     Ok(EditPage {

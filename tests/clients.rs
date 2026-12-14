@@ -97,16 +97,16 @@ async fn projects_are_managed_on_the_client_page() {
     app.get("/klanten/nieuw").await;
     app.post("/klanten", &[("name", "Klant A")]).await;
     let client = app.last_id("clients").await;
-    app.get(&format!("/klanten/{client}")).await;
+    app.get(&format!("/klanten/{client}/tarieven")).await;
     let r = app
         .post(
             &format!("/klanten/{client}/projecten"),
             &[("name", "Transfer zomer")],
         )
         .await;
-    assert_eq!(r.location, Some(format!("/klanten/{client}")));
+    assert_eq!(r.location, Some(format!("/klanten/{client}/tarieven")));
     let project = app.last_id("projects").await;
-    let page = app.get(&format!("/klanten/{client}")).await;
+    let page = app.get(&format!("/klanten/{client}/tarieven")).await;
     assert!(page.body.contains("Transfer zomer"));
 
     app.post(
@@ -116,7 +116,7 @@ async fn projects_are_managed_on_the_client_page() {
     .await;
     app.post(&format!("/projecten/{project}/archiveren"), &[])
         .await;
-    let page = app.get(&format!("/klanten/{client}")).await;
+    let page = app.get(&format!("/klanten/{client}/tarieven")).await;
     assert!(page.body.contains("Transfer winter"));
     assert!(page.body.contains("(gearchiveerd)"));
 
@@ -124,7 +124,7 @@ async fn projects_are_managed_on_the_client_page() {
     app.post(&format!("/klanten/{client}/projecten"), &[("name", " ")])
         .await;
     assert!(app
-        .get(&format!("/klanten/{client}"))
+        .get(&format!("/klanten/{client}/tarieven"))
         .await
         .body
         .contains("Projectnaam is verplicht."));
@@ -148,7 +148,14 @@ async fn another_companys_clients_are_invisible() {
         app.get(&format!("/klanten/{beta_client}")).await.status,
         StatusCode::NOT_FOUND
     );
-    for tab in ["uren", "uren.csv"] {
+    for tab in [
+        "uren",
+        "uren.csv",
+        "ritten",
+        "ritten.csv",
+        "facturen",
+        "tarieven",
+    ] {
         assert_eq!(
             app.get(&format!("/klanten/{beta_client}/{tab}"))
                 .await

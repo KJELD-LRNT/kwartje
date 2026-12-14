@@ -1,0 +1,64 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT p.id AS \"id!\", p.name AS \"name!\", p.budget_minutes,\n                  COALESCE(SUM(e.minutes), 0) AS \"minutes!: i64\",\n                  MAX(e.date) AS \"last_date?: String\"\n           FROM projects p\n           LEFT JOIN time_entries e\n             ON e.project_id = p.id AND e.company_id = p.company_id AND e.archived_at IS NULL\n           WHERE p.company_id = ? AND p.client_id = ? AND p.archived_at IS NULL\n           GROUP BY p.id\n           ORDER BY p.name COLLATE NOCASE",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "name!",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "budget_minutes",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "budget_minutes"
+          }
+        }
+      },
+      {
+        "name": "minutes!: i64",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "last_date?: String",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "e79b4026e7d6afe4d9c19830441d8f2f36794b1e160a51fdddf29c7a032f2bc5"
+}

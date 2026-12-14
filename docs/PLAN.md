@@ -68,7 +68,7 @@ Almost every table hangs off `companies`, so one install serves several companie
 | `users` | name, email, password_hash, totp_secret | the team (roles: beheerder, medewerker, boekhouder) |
 | `companies` | name, kvk, btw_id, iban, address, invoice_prefix, payment_term_days, default_vat_bp, rounding_minutes, logo_path | One row per company |
 | `clients` | company_id, name, contact_name, email, phone, address, kvk, btw_id, notes, archived_at | |
-| `projects` | company_id, client_id, name, archived_at | Optional grouping |
+| `projects` | company_id, client_id, name, budget_minutes?, budget_cents?, archived_at | Optional grouping per client with an optional budget (hours and/or amount excl. VAT, only shown as progress); own page `/projecten/{id}` |
 | `tasks` | company_id, name, client_id?, project_id?, tariff_id?, archived_at | What hours are logged on (e.g. Scouting, Contractonderhandeling, Administratie); usually shared by all clients, `tariff_id` only for a deviating price |
 | `tariffs` | company_id, name, unit (hour / km / piece / fixed), price_cents, vat_bp, client_id?, project_id? (legacy, unused), is_default, valid_from, valid_to?, archived_at | `price_cents` may be 0; the default hour tariff of a client / the company is its *uurtarief* |
 | `time_entries` | company_id, user_id, client_id?, project_id?, task_id, tariff_id?, date, minutes, description, price_cents?, vat_bp? (snapshot), invoice_line_id? | Locked once invoiced |
