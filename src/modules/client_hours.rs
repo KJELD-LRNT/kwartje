@@ -11,7 +11,9 @@ use serde::Deserialize;
 
 use super::clients::{self, Client};
 use super::companies::CurrentCompany;
-use super::hours::{self, EntryRow};
+use super::hours::{self, EntryForm, EntryRow};
+use super::tasks::TaskOption;
+use crate::auth::users::UserOption;
 use crate::export;
 use crate::format;
 use crate::period::Period;
@@ -36,6 +38,9 @@ pub struct Q {
     pub tot: String,
     #[serde(default)]
     filter: String,
+    /// `nieuw=1`: the "Uren toevoegen" window open (link without JavaScript).
+    #[serde(default)]
+    nieuw: String,
 }
 
 /// Which hours: all, only billable (with a tariff) or only internal.
@@ -121,6 +126,24 @@ pub struct HoursPage {
     billable_minutes: i64,
     amount_cents: i64,
     csv_href: String,
+    /// This page (period and filter kept): where the window closes to and
+    /// where saving a new entry comes back to.
+    here: String,
+    open_form: bool,
+    f: EntryForm,
+    users: Vec<UserOption>,
+    tasks: Vec<TaskOption>,
+    deps: hours::Deps,
+}
+
+impl HoursPage {
+    // The shared entry form (`hours/_form.html`) asks for these.
+    fn err(&self, _field: &str) -> &str {
+        ""
+    }
+    fn form_action(&self) -> String {
+        "/uren".into()
+    }
 }
 
 async fn page(
@@ -128,6 +151,7 @@ async fn page(
     Page(l): Page,
     CurrentCompany(company): CurrentCompany,
     Path(id): Path<i64>,
+    user: AuthUser,
     Query(q): Query<Q>,
 ) -> AppResult<HoursPage> {
     let d = load(&st, company.id, id, &q).await?;
@@ -142,7 +166,19 @@ async fn page(
         csv_href.push_str(&format!("filter={}&", d.filter.key()));
     }
     csv_href.push_str(&d.period.query());
+    let mut here = format!("/klanten/{id}/uren?");
+    if d.filter != Billable::All {
+        here.push_str(&format!("filter={}&", d.filter.key()));
+    }
+    here.push_str(&d.period.query());
+    let new = hours::new_entry(&st, company.id, &user, id, &here).await?;
     Ok(HoursPage {
+        open_form: !q.nieuw.is_empty(),
+        f: new.f,
+        users: new.users,
+        tasks: new.tasks,
+        deps: new.deps,
+        here,
         total_minutes: d.rows.iter().map(|e| e.minutes).sum(),
         billable_minutes: d
             .rows

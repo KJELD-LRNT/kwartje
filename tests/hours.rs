@@ -844,3 +844,57 @@ async fn several_days_are_saved_all_or_none() {
     assert_eq!(r.status, StatusCode::SEE_OTHER);
     assert_eq!(x.app.count("SELECT COUNT(*) FROM time_entries").await, 1);
 }
+
+#[tokio::test]
+async fn add_hours_from_the_client_page() {
+    let mut x = fx().await;
+    let tab = format!("/klanten/{}/uren?periode=2026-11", x.client_a);
+    let page = x.app.get(&tab).await;
+    assert_eq!(page.status, StatusCode::OK);
+    assert!(page.body.contains("id=\"entry-dialog\""));
+    assert!(page.body.contains("Uren toevoegen"));
+    // This client filled in, and the way back to this page.
+    assert!(page.body.contains(&format!(
+        "<option value=\"{}\" selected>Klant A</option>",
+        x.client_a
+    )));
+    assert!(page.body.contains("name=\"terug\""));
+    assert!(!page.body.contains("data-open-modal"));
+    let open = x.app.get(&format!("{tab}&nieuw=1")).await;
+    assert!(open.body.contains("data-open-modal"));
+
+    // Saving comes back to the client page.
+    let client = x.client_a.to_string();
+    let task = x.scouting.to_string();
+    let r = x
+        .log(&[
+            ("date", "2026-11-10"),
+            ("task_id", &task),
+            ("client_id", &client),
+            ("duration", "1:00"),
+            ("terug", &tab),
+        ])
+        .await;
+    assert_eq!(r.status, StatusCode::SEE_OTHER, "{}", r.body);
+    assert_eq!(r.location.as_deref(), Some(tab.as_str()));
+    let page = x.app.get(&tab).await;
+    assert!(page.body.contains("Scouting"));
+
+    // Never to another site.
+    for bad in ["https://example.com/", "//example.com/", "/\\example.com"] {
+        let r = x
+            .log(&[
+                ("date", "2026-11-11"),
+                ("task_id", &task),
+                ("client_id", &client),
+                ("duration", "1:00"),
+                ("terug", bad),
+            ])
+            .await;
+        assert_eq!(r.status, StatusCode::SEE_OTHER, "{}", r.body);
+        assert!(
+            r.location.as_deref().unwrap().starts_with("/uren?"),
+            "{bad}"
+        );
+    }
+}

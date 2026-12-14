@@ -6,7 +6,10 @@
 <section class="client-unbilled">
   <div class="actions page-head">
     <h2>Te factureren</h2>
-    {% if (unbilled_minutes > 0 || unbilled_km > 0) && c.archived_at.is_none() %}<a href="/facturen/nieuw?klant={{ c.id }}" role="button">Factuur maken</a>{% endif %}
+    {% if c.archived_at.is_none() %}<div class="actions">
+      <a href="/klanten/{{ c.id }}/uren?nieuw=1" role="button" class="secondary"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg?v={{ l.version }}#plus"/></svg> Uren toevoegen…</a>
+      {% if unbilled_minutes > 0 || unbilled_km > 0 %}<a href="/facturen/nieuw?klant={{ c.id }}" role="button">Factuur maken</a>{% endif %}
+    </div>{% endif %}
   </div>
   <div class="grid totals sum-tiles">
     <article><small class="muted">Uren</small><p class="big">{% if unbilled_minutes > 0 %}{{ unbilled_hours_cents|amount }}{% else %}–{% endif %}</p><small class="muted">{% if unbilled_minutes > 0 %}{{ unbilled_minutes|duration }} uur{% else %}geen open uren{% endif %}</small></article>

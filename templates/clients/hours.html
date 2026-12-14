@@ -20,6 +20,7 @@
   </div>
   <div class="actions">
     <a href="{{ csv_href }}" role="button" class="secondary outline">Exporteer CSV</a>
+    <a href="{{ here }}&amp;nieuw=1" role="button" data-dialog-open="entry-dialog"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg?v={{ l.version }}#plus"/></svg> Uren toevoegen…</a>
   </div>
 </div>
 
@@ -49,4 +50,14 @@
 </table>
 </div>
 {% endif %}
+
+<dialog id="entry-dialog" class="modal" aria-labelledby="entry-dialog-title"{% if open_form %} open data-open-modal{% endif %}>
+  <article>
+    <header>
+      <h2 id="entry-dialog-title">Uren toevoegen · {{ c.name }}</h2>
+      <a href="{{ here }}" class="modal-close" data-dialog-close aria-label="Sluiten"><svg class="icon"><use href="/static/icons.svg?v={{ l.version }}#close"/></svg></a>
+    </header>
+    {% include "hours/_form.html" %}
+  </article>
+</dialog>
 {% endblock %}

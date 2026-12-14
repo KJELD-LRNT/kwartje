@@ -100,6 +100,22 @@ pub struct EntryForm {
     /// chosen in the calendar (new entries only). When set, `date` is ignored.
     #[serde(default)]
     pub dates: String,
+    /// Where to go after saving a new entry (a path in the app, e.g. the
+    /// client's Uren tab); empty: the hours page. See `back_path`.
+    #[serde(default)]
+    pub terug: String,
+}
+
+/// `terug` if it is a plain path inside the app (`/klanten/3/uren?…`), so
+/// a link can never send someone to another site after saving.
+pub fn back_path(terug: &str) -> Option<&str> {
+    let t = terug.trim();
+    let ok = t.starts_with('/')
+        && !t.starts_with("//")
+        && t.len() <= 300
+        && t.chars()
+            .all(|c| c.is_ascii_graphic() && c != '\\' && c != '"' && c != '<' && c != '>');
+    ok.then_some(t)
 }
 
 /// Most days that can be written in one go.
