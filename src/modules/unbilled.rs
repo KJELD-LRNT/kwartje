@@ -230,12 +230,39 @@ pub fn router() -> Router<AppState> {
 struct UnbilledPage {
     l: Layout,
     groups: Vec<ClientGroup>,
+    /// Period shown (`jjjj-mm-dd`, empty = open); also passed on to "Factuur maken".
     from: String,
     to: String,
+    /// `jjjj-mm` when one month is shown, else empty.
+    month: String,
+    /// Heading for the period: "december 2026", "alles" or "01-11-2026 t/m …".
+    period_label: String,
+    prev_month: String,
+    next_month: String,
+    this_month: String,
+    /// Starting point of the month picker (`jjjj-mm-dd`).
+    jump_date: String,
     total_minutes: i64,
     total_km: i64,
     total_cents: i64,
     rounding_minutes: i64,
+}
+
+impl UnbilledPage {
+    /// Showing everything (no month, no own period).
+    fn is_all(&self) -> bool {
+        self.month.is_empty() && self.from.is_empty() && self.to.is_empty()
+    }
+    /// An own from/to period (not a whole month).
+    fn is_custom(&self) -> bool {
+        self.month.is_empty() && !self.is_all()
+    }
+    fn invoice_link(&self, g: &ClientGroup) -> String {
+        format!(
+            "/facturen/nieuw?klant={}&from={}&to={}",
+            g.client_id, self.from, self.to
+        )
+    }
 }
 
 #[derive(Deserialize)]
@@ -244,6 +271,14 @@ struct Q {
     from: String,
     #[serde(default)]
     to: String,
+    /// `jjjj-mm`: that month only. Wins over from/to.
+    #[serde(default)]
+    maand: String,
+}
+
+/// Dutch heading for a month: `december 2026`.
+fn month_label(first: time::Date) -> String {
+    format!("{} {}", format::month_name(first.month()), first.year())
 }
 
 async fn page(
@@ -252,6 +287,7 @@ async fn page(
     CurrentCompany(company): CurrentCompany,
     Query(q): Query<Q>,
 ) -> AppResult<UnbilledPage> {
+    use crate::modules::trips::{month_end, month_param, parse_month};
     let parse = |s: &str| -> AppResult<Option<String>> {
         if s.trim().is_empty() {
             return Ok(None);
@@ -260,7 +296,43 @@ async fn page(
             .map(|d| Some(format::iso_date(d)))
             .ok_or_else(|| AppError::BadRequest("Ongeldige datum: gebruik dd-mm-jjjj.".into()))
     };
-    let (from, to) = (parse(&q.from)?, parse(&q.to)?);
+    let today = format::today();
+    let this_first = parse_month(&month_param(today)).expect("valid month");
+    let month = if q.maand.trim().is_empty() {
+        None
+    } else {
+        Some(
+            parse_month(&q.maand)
+                .ok_or_else(|| AppError::BadRequest("Ongeldige maand: gebruik jjjj-mm.".into()))?,
+        )
+    };
+    let (from, to) = match month {
+        Some(first) => (
+            Some(format::iso_date(first)),
+            Some(format::iso_date(month_end(first))),
+        ),
+        None => (parse(&q.from)?, parse(&q.to)?),
+    };
+    let period_label = match (month, &from, &to) {
+        (Some(first), _, _) => month_label(first),
+        (None, None, None) => "alles".into(),
+        (None, f, t) => {
+            let d = |s: &Option<String>| {
+                s.as_deref()
+                    .and_then(format::parse_iso_date)
+                    .map(format::date)
+            };
+            match (d(f), d(t)) {
+                (Some(f), Some(t)) => format!("{f} t/m {t}"),
+                (Some(f), None) => format!("vanaf {f}"),
+                (None, Some(t)) => format!("t/m {t}"),
+                (None, None) => "alles".into(),
+            }
+        }
+    };
+    let anchor = month.unwrap_or(this_first);
+    let prev_month = month_param(anchor.previous_day().expect("valid date"));
+    let next_month = month_param(month_end(anchor).next_day().expect("valid date"));
     let groups = groups(&st.pool, company.id, None, from.as_deref(), to.as_deref()).await?;
     Ok(UnbilledPage {
         l,
@@ -270,6 +342,12 @@ async fn page(
         groups,
         from: from.unwrap_or_default(),
         to: to.unwrap_or_default(),
+        month: month.map(month_param).unwrap_or_default(),
+        period_label,
+        prev_month,
+        next_month,
+        this_month: month_param(today),
+        jump_date: format::iso_date(anchor),
         rounding_minutes: company.rounding_minutes,
     })
 }

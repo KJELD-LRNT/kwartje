@@ -112,7 +112,9 @@ document.addEventListener('keydown', function (e) {
           '" aria-label="' + MONTHS_LONG[m] + ' ' + view.y + (c ? ', ' + c + ' gekozen' : '') + '">' + MONTHS[m] +
           (c ? '<span class="md-badge">' + c + '</span>' : '') + '</button>';
       }
-      h += '</div></div><div class="md-days"><div class="md-head">';
+      h += '</div></div>';
+      if (monthMode) { cal.innerHTML = h + '</div>'; return; }
+      h += '<div class="md-days"><div class="md-head">';
       DAYS.forEach(function (d) { h += '<span>' + d + '</span>'; });
       h += '</div><div class="md-grid">';
       var lead = weekday(view.y, view.m, 1);
@@ -141,6 +143,11 @@ document.addEventListener('keydown', function (e) {
       var what = b.getAttribute('data-md');
       if (what === 'prev-year') view.y--;
       else if (what === 'next-year') view.y++;
+      else if (what === 'month' && monthMode) {
+        input.value = view.y + '-' + pad(+b.getAttribute('data-m') + 1);
+        form.submit();
+        return;
+      }
       else if (what === 'month') view.m = +b.getAttribute('data-m');
       else if (what === 'day') {
         var key = b.getAttribute('data-date');
@@ -243,11 +250,14 @@ document.addEventListener('change', function (e) {
 
   function init(box) {
     var form = box.querySelector('form');
-    var input = form.querySelector('input[name="dag"]');
+    var monthMode = box.classList.contains('date-jump-month');
+    var input = form.querySelector(monthMode ? 'input[name="maand"]' : 'input[name="dag"]');
     var cal = box.querySelector('.date-jump-cal');
     var now = new Date();
     var todayIso = iso(now.getFullYear(), now.getMonth(), now.getDate());
-    var selected = parse(input.value) ? input.value : todayIso;
+    var start = monthMode ? input.getAttribute('data-day') : input.value;
+    var selected = parse(start) ? start : todayIso;
+    var sel = parse(selected);
     var view;
 
     function render() {
@@ -256,10 +266,13 @@ document.addEventListener('change', function (e) {
         '<strong>' + view.y + '</strong><button type="button" class="secondary outline" data-dj="next-year" aria-label="Volgend jaar">›</button></div>';
       h += '<div class="md-month-grid">';
       for (var m = 0; m < 12; m++) {
-        h += '<button type="button" data-dj="month" data-m="' + m + '" class="md-month' + (m === view.m ? ' is-current' : '') +
+        var cur = monthMode ? (view.y === sel.y && m === sel.m) : m === view.m;
+        h += '<button type="button" data-dj="month" data-m="' + m + '" class="md-month' + (cur ? ' is-current' : '') +
           '" aria-label="' + MONTHS_LONG[m] + ' ' + view.y + '">' + MONTHS[m] + '</button>';
       }
-      h += '</div></div><div class="md-days"><div class="md-head">';
+      h += '</div></div>';
+      if (monthMode) { cal.innerHTML = h + '</div>'; return; }
+      h += '<div class="md-days"><div class="md-head">';
       DAYS.forEach(function (d) { h += '<span>' + d + '</span>'; });
       h += '</div><div class="md-grid">';
       var lead = weekday(view.y, view.m, 1);
@@ -287,6 +300,11 @@ document.addEventListener('change', function (e) {
       var what = b.getAttribute('data-dj');
       if (what === 'prev-year') view.y--;
       else if (what === 'next-year') view.y++;
+      else if (what === 'month' && monthMode) {
+        input.value = view.y + '-' + pad(+b.getAttribute('data-m') + 1);
+        form.submit();
+        return;
+      }
       else if (what === 'month') view.m = +b.getAttribute('data-m');
       else if (what === 'day') {
         input.value = b.getAttribute('data-date');
@@ -300,8 +318,8 @@ document.addEventListener('change', function (e) {
     box.addEventListener('toggle', function () {
       if (!box.open) return;
       reset();
-      var cur = cal.querySelector('.md-day.is-on') || cal.querySelector('.md-day');
-      if (cur) cur.focus();
+      var first = cal.querySelector('.md-day.is-on, .md-month.is-current') || cal.querySelector('.md-day, .md-month');
+      if (first) first.focus();
     });
   }
   document.addEventListener('DOMContentLoaded', function () {

@@ -25,6 +25,26 @@ use super::{form::*, model::*};
 
 // ---------- week ----------
 
+/// The month(s) a week (Monday..Sunday) falls in: `december 2026`,
+/// `november/december 2026` or `december 2026/januari 2027`.
+pub fn week_months(monday: Date) -> String {
+    let sunday = monday + Duration::days(6);
+    let name = |d: Date| format::month_name(d.month());
+    if monday.month() == sunday.month() {
+        format!("{} {}", name(monday), monday.year())
+    } else if monday.year() == sunday.year() {
+        format!("{}/{} {}", name(monday), name(sunday), sunday.year())
+    } else {
+        format!(
+            "{} {}/{} {}",
+            name(monday),
+            monday.year(),
+            name(sunday),
+            sunday.year()
+        )
+    }
+}
+
 /// `2026-W48` → Monday of that ISO week.
 pub fn parse_week(s: &str) -> Option<Date> {
     let (y, w) = s.trim().split_once("-W")?;
@@ -133,6 +153,8 @@ pub(super) struct WeekPage {
     /// The day shown (`jjjj-mm-dd`), or empty for the whole week.
     selected: String,
     title: String,
+    /// Week view: the month(s) of the week, e.g. `november/december 2026`.
+    title_months: String,
     prev_day: String,
     next_day: String,
     today: String,
@@ -276,10 +298,17 @@ pub(super) async fn render_week(
         ),
         None => format!("week {w}"),
     };
+    // In the week view, also say which month(s) the week falls in.
+    let title_months = if view.day.is_some() {
+        String::new()
+    } else {
+        week_months(monday)
+    };
     let anchor = view.day.unwrap_or(monday);
     Ok(WeekPage {
         selected: view.day.map(format::iso_date).unwrap_or_default(),
         title,
+        title_months,
         prev_day: format::iso_date(anchor - Duration::days(1)),
         next_day: format::iso_date(anchor + Duration::days(1)),
         today: format::iso_date(today),
@@ -647,5 +676,21 @@ mod tests {
         assert_eq!(Choice::parse("none").unwrap(), Choice::None);
         assert_eq!(Choice::parse("12").unwrap(), Choice::Tariff(12));
         assert!(Choice::parse("x").is_err());
+    }
+}
+
+#[cfg(test)]
+mod week_month_tests {
+    use super::week_months;
+    use time::macros::date;
+
+    #[test]
+    fn months_of_a_week() {
+        assert_eq!(week_months(date!(2026 - 12 - 14)), "december 2026");
+        assert_eq!(week_months(date!(2026 - 11 - 30)), "november/december 2026");
+        assert_eq!(
+            week_months(date!(2026 - 12 - 28)),
+            "december 2026/januari 2027"
+        );
     }
 }
