@@ -574,10 +574,80 @@ async fn te_factureren_lists_only_billable_uninvoiced_hours() {
     let r = x.app.get("/te-factureren?maand=13-2026").await;
     assert_eq!(r.status, StatusCode::BAD_REQUEST);
 
-    // client page summary + recent hours
+    // client page summary; its hours are on the Uren tab
     let page = x.app.get(&format!("/klanten/{}", x.client_b)).await;
     assert!(page.body.contains("€ 142,50 excl. btw"));
-    assert!(page.body.contains("23-11-2026"));
+    assert!(page.body.contains(&format!("/klanten/{}/uren", x.client_b)));
+
+    // Klant › Uren: November, the archived entry is not there
+    let tab = format!("/klanten/{}/uren", x.client_b);
+    let r = x.app.get(&format!("{tab}?periode=2026-11")).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert!(r.body.contains("november 2026"));
+    assert!(r.body.contains("23-11-2026") && r.body.contains("25-11-2026"));
+    assert!(r.body.contains("gefactureerd") && r.body.contains("te factureren"));
+    assert!(
+        r.body.contains("6:30"),
+        "1:30 + 5:00, not the archived 4:00"
+    );
+    assert!(
+        r.body.contains("periode=2026-10") && r.body.contains("periode=2026-12"),
+        "previous and next month"
+    );
+    // another period, the billable filter, a wrong period
+    let r = x.app.get(&format!("{tab}?periode=2026-10")).await;
+    assert!(r.body.contains("Geen uren in oktober 2026"));
+    let r = x
+        .app
+        .get(&format!("{tab}?periode=2026-k4&filter=niet-declarabel"))
+        .await;
+    assert!(r
+        .body
+        .contains("Geen niet-declarabele uren in kwartaal 4 2026"));
+    let r = x
+        .app
+        .get(&format!(
+            "{tab}?van=2026-11-23&tot=2026-11-24&filter=declarabel"
+        ))
+        .await;
+    assert!(r.body.contains("23-11-2026") && !r.body.contains("25-11-2026"));
+    assert!(
+        r.body.contains("filter=declarabel&amp;periode=")
+            || r.body.contains("filter=declarabel&#38;periode=")
+    );
+    assert_eq!(
+        x.app.get(&format!("{tab}?periode=2026-13")).await.status,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        x.app.get(&tab).await.status,
+        StatusCode::OK,
+        "default: this month"
+    );
+
+    // CSV of the same list
+    let r = x
+        .app
+        .get(&format!("/klanten/{}/uren.csv?periode=2026-11", x.client_b))
+        .await;
+    assert_eq!(r.status, StatusCode::OK);
+    let disp = r.headers["content-disposition"]
+        .to_str()
+        .unwrap()
+        .to_string();
+    assert!(
+        disp.contains("uren-klant-b-2026-11-01-2026-11-30.csv"),
+        "{disp}"
+    );
+    let lines: Vec<&str> = r.body.trim_start_matches('\u{feff}').lines().collect();
+    assert_eq!(
+        lines[0],
+        "Datum;Medewerker;Taak;Project;Omschrijving;Uren;Declarabel;Tarief;Prijs per uur;Bedrag excl. btw;Gefactureerd"
+    );
+    assert_eq!(lines.len(), 3, "header + 2 entries: {lines:?}");
+    assert!(lines[1].starts_with("23-11-2026;") && lines[1].contains(";1,50;ja;"));
+    assert!(lines[1].ends_with(";95,00;142,50;nee"), "{}", lines[1]);
+    assert!(lines[2].starts_with("25-11-2026;") && lines[2].ends_with(";ja"));
 
     // dashboard tile
     let dash = x.app.get("/").await;

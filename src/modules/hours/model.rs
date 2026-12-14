@@ -331,12 +331,13 @@ pub async fn year_totals(
     Ok(out)
 }
 
-/// Last entries for a client (client page).
-pub async fn recent_for_client(
+/// The client's hours between two dates (inclusive), newest first.
+pub async fn rows_for_client(
     pool: &SqlitePool,
     company_id: i64,
     client_id: i64,
-    limit: i64,
+    from: &str,
+    to: &str,
 ) -> AppResult<Vec<EntryRow>> {
     Ok(sqlx::query_as!(
         EntryRow,
@@ -351,11 +352,12 @@ pub async fn recent_for_client(
            LEFT JOIN projects p ON p.id = e.project_id
            LEFT JOIN tariffs t ON t.id = e.tariff_id
            WHERE e.company_id = ? AND e.client_id = ? AND e.archived_at IS NULL
-           ORDER BY e.date DESC, e.id DESC
-           LIMIT ?"#,
+             AND e.date BETWEEN ? AND ?
+           ORDER BY e.date DESC, e.id DESC"#,
         company_id,
         client_id,
-        limit
+        from,
+        to
     )
     .fetch_all(pool)
     .await?)

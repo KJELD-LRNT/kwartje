@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Uren · {{ c.name }}{% endblock %}
+{% block content %}
+{% include "clients/_head.html" %}
+
+<div class="toolbar list-toolbar">
+  <div class="toolbar-filter">
+    {% include "_period_picker.html" %}
+    <form method="get" action="/klanten/{{ c.id }}/uren" class="inline-form">
+      {% for (k, val) in pp.hidden %}{% if k != "filter" %}<input type="hidden" name="{{ k }}" value="{{ val }}">{% endif %}{% endfor %}
+      {% let q = pp.period.query() %}
+      {% for part in q.split('&') %}{% if let Some((k, val)) = part.split_once('=') %}<input type="hidden" name="{{ k }}" value="{{ val }}">{% endif %}{% endfor %}
+      <select name="filter" aria-label="Welke uren" data-autosubmit>
+        <option value=""{% if filter.is_empty() %} selected{% endif %}>Alle uren</option>
+        <option value="declarabel"{% if filter == "declarabel" %} selected{% endif %}>Declarabel</option>
+        <option value="niet-declarabel"{% if filter == "niet-declarabel" %} selected{% endif %}>Niet declarabel</option>
+      </select>
+      <noscript><button type="submit" class="secondary">Toon</button></noscript>
+    </form>
+  </div>
+  <div class="actions">
+    <a href="{{ csv_href }}" role="button" class="secondary outline">Exporteer CSV</a>
+  </div>
+</div>
+
+{% if rows.is_empty() %}
+<article class="empty-state">
+  <svg class="icon" aria-hidden="true"><use href="/static/icons.svg?v={{ l.version }}#clock"/></svg>
+  <p><strong>Geen {% if filter == "declarabel" %}declarabele {% else if filter == "niet-declarabel" %}niet-declarabele {% endif %}uren in {{ pp.label }}.</strong></p>
+</article>
+{% else %}
+<div class="table-wrap">
+<table class="client-hours">
+  <thead><tr><th>Datum</th><th>Taak &amp; omschrijving</th><th>Wie</th><th class="num">Declarabel</th><th class="num">Uren</th><th>Status</th><th></th></tr></thead>
+  <tbody>
+  {% for e in rows %}
+    <tr>
+      <td>{{ e.date|date }}</td>
+      <td><strong>{{ e.task_name }}</strong>{% if let Some(p) = e.project_name %} <small class="muted">· {{ p }}</small>{% endif %}{% if !e.description.is_empty() %}<br><small class="muted">{{ e.description }}</small>{% endif %}</td>
+      <td>{{ e.user_name }}</td>
+      <td class="num">{% if e.billable() %}{{ e.amount_cents()|amount }}{% else %}<span class="muted" title="Geen tarief: intern">–</span>{% endif %}</td>
+      <td class="num">{{ e.minutes|duration }}</td>
+      <td>{% if e.invoice_line_id.is_some() %}<span class="status ok">gefactureerd</span>{% else if e.billable() %}<span class="status info">te factureren</span>{% else %}<span class="status draft">intern</span>{% endif %}</td>
+      <td class="row-action">{% if e.invoice_line_id.is_none() %}<a href="/uren/{{ e.id }}">Wijzigen</a>{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+  <tfoot><tr><th colspan="3">Totaal {{ pp.label }}{% if billable_minutes != total_minutes %} <small class="muted">({{ billable_minutes|duration }} declarabel)</small>{% endif %}</th><th class="num">{{ amount_cents|amount }}</th><th class="num">{{ total_minutes|duration }}</th><th colspan="2"></th></tr></tfoot>
+</table>
+</div>
+{% endif %}
+{% endblock %}

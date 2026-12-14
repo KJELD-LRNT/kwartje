@@ -1,0 +1,41 @@
+{# Period picker (src/period.rs, web::period_picker::Picker as `pp`).
+   A button with the chosen period that opens a panel: quick choices, a year
+   with its quarters and months, and an own from/to range. Arrows beside it
+   step to the previous/next month, quarter or year. Every choice is a plain
+   link; static/app.js only lets ‹ › in the panel change the year shown. #}
+<div class="period-picker">
+  {% if let Some(h) = pp.prev_href %}<a href="{{ h }}" class="nav-btn" title="Vorige periode" aria-label="Vorige periode"><svg class="icon"><use href="/static/icons.svg?v={{ l.version }}#prev"/></svg></a>{% endif %}
+  <details class="menu pp" data-period-picker data-base="{{ pp.base }}">
+    <summary class="pp-button"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg?v={{ l.version }}#calendar"/></svg><span>{{ pp.label }}</span></summary>
+    <div class="menu-panel pp-panel">
+      <div class="pp-quick">
+        {% for (href, top, bottom, current) in pp.quick %}
+        <a href="{{ href }}"{% if *current %} aria-current="true"{% endif %}><small>{{ top }}</small>{{ bottom }}</a>
+        {% endfor %}
+      </div>
+      <div class="pp-year">
+        <a href="{{ pp.year_href(-1) }}" class="nav-btn" data-pp-step="-1" aria-label="Vorig jaar"><svg class="icon"><use href="/static/icons.svg?v={{ l.version }}#prev"/></svg></a>
+        <a href="{{ pp.year_href(0) }}" class="pp-year-label" data-pp-key="">{{ pp.year }}</a>
+        <a href="{{ pp.year_href(1) }}" class="nav-btn" data-pp-step="1" aria-label="Volgend jaar"><svg class="icon"><use href="/static/icons.svg?v={{ l.version }}#next"/></svg></a>
+      </div>
+      <div class="pp-quarters">
+        {% for q in 1..=4 %}
+        <a href="{{ pp.quarter_href(q) }}" data-pp-key="-k{{ q }}"{% if pp.is_quarter(q) %} aria-current="true"{% endif %}>Kwartaal {{ q }}</a>
+        {% endfor %}
+      </div>
+      <div class="pp-months">
+        {% for m in 1..=12 %}
+        <a href="{{ pp.month_href(m) }}" data-pp-key="-{{ "{:02}"|format(m) }}"{% if pp.is_month(m) %} aria-current="true"{% endif %}>{{ pp.month_short(m) }}</a>
+        {% endfor %}
+      </div>
+      <form method="get" action="{{ pp.action }}" class="pp-custom">
+        {% for (k, val) in pp.hidden %}<input type="hidden" name="{{ k }}" value="{{ val }}">{% endfor %}
+        <span class="pp-custom-title">Eigen periode</span>
+        <label>Van <input type="date" name="van" value="{{ pp.from }}" required></label>
+        <label>Tot en met <input type="date" name="tot" value="{{ pp.to }}" required></label>
+        <button type="submit" class="secondary">Toon</button>
+      </form>
+    </div>
+  </details>
+  {% if let Some(h) = pp.next_href %}<a href="{{ h }}" class="nav-btn" title="Volgende periode" aria-label="Volgende periode"><svg class="icon"><use href="/static/icons.svg?v={{ l.version }}#next"/></svg></a>{% endif %}
+</div>

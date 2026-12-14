@@ -4,6 +4,7 @@ pub mod account;
 pub mod audit_view;
 pub mod bank;
 pub mod btw;
+pub mod client_hours;
 pub mod clients;
 pub mod companies;
 pub mod dashboard;
@@ -32,6 +33,7 @@ use crate::web::AppState;
 pub fn router() -> Router<AppState> {
     Router::new()
         .merge(dashboard::router())
+        .merge(client_hours::router())
         .merge(account::router())
         .merge(security_view::router())
         .merge(users_admin::router())

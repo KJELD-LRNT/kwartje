@@ -522,7 +522,6 @@ struct ShowPage {
     /// The client's own hourly rate, else the company default.
     rate: Option<Tariff>,
     company_rate: Option<Tariff>,
-    recent: Vec<super::hours::EntryRow>,
     summary: super::hours::ClientSummary,
     invoices: Vec<super::invoices::list::Row>,
     documents: Vec<super::documents::Document>,
@@ -616,7 +615,6 @@ async fn show_page(
             .into_iter()
             .filter(|t| !(t.is_default && t.unit == "hour"))
             .collect(),
-        recent: super::hours::recent_for_client(&st.pool, company.id, id, 20).await?,
         summary: super::hours::client_summary(&st.pool, company.id, id).await?,
         invoices: super::invoices::list::rows(&st.pool, company.id, Some(id)).await?,
         documents: super::documents::list(
