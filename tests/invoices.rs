@@ -837,7 +837,7 @@ async fn overview_ageing_client_page_and_dashboard() {
     assert!(ageing.body.contains("Sportclub"));
     assert!(ageing.body.contains("€ 217,80"), "{}", ageing.body);
 
-    let client = x.app.get(&format!("/klanten/{}", x.client)).await;
+    let client = x.app.get(&format!("/klanten/{}/facturen", x.client)).await;
     assert!(client.body.contains("AA-2026-0001"));
 
     let dash = x.app.get("/").await;

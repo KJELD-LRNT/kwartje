@@ -71,6 +71,13 @@ impl TripRow {
         }
     }
 
+    /// Amount charged to the client (km × price), 0 when not charged.
+    pub fn amount_cents(&self) -> i64 {
+        self.price_cents
+            .and_then(|p| self.km.checked_mul(p))
+            .unwrap_or(0)
+    }
+
     pub fn billing_label(&self) -> String {
         match (&self.tariff_name, self.price_cents) {
             (Some(n), Some(p)) => format!("{n} · {}/km", format::amount(p)),
@@ -153,6 +160,39 @@ pub async fn rows_between(
         to,
         vehicle_id,
         vehicle_id
+    )
+    .fetch_all(pool)
+    .await?)
+}
+
+/// The client's trips between two dates (inclusive), newest first.
+pub async fn rows_for_client(
+    pool: &SqlitePool,
+    company_id: i64,
+    client_id: i64,
+    from: &str,
+    to: &str,
+) -> AppResult<Vec<TripRow>> {
+    Ok(sqlx::query_as!(
+        TripRow,
+        r#"SELECT m.id AS "id!", m.date, m.vehicle_id, v.name AS vehicle_name, v.plate,
+                  v.odometer_mode = 'km' AS "vehicle_km_only!: bool",
+                  u.name AS user_name, m.from_address, m.to_address, m.purpose,
+                  c.name AS "client_name?", m.odometer_start, m.odometer_end, m.km,
+                  m.business AS "business: bool", t.name AS "tariff_name?", m.price_cents,
+                  m.invoice_line_id
+           FROM mileage_entries m
+           JOIN vehicles v ON v.id = m.vehicle_id
+           JOIN users u ON u.id = m.user_id
+           LEFT JOIN clients c ON c.id = m.client_id
+           LEFT JOIN tariffs t ON t.id = m.tariff_id
+           WHERE m.company_id = ? AND m.client_id = ? AND m.archived_at IS NULL
+             AND m.date BETWEEN ? AND ?
+           ORDER BY m.date DESC, m.odometer_start DESC, m.id DESC"#,
+        company_id,
+        client_id,
+        from,
+        to
     )
     .fetch_all(pool)
     .await?)

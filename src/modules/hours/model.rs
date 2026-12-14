@@ -363,40 +363,6 @@ pub async fn rows_for_client(
     .await?)
 }
 
-pub struct ClientSummary {
-    pub year: i32,
-    pub minutes_this_year: i64,
-    pub unbilled_minutes: i64,
-    pub unbilled_cents: i64,
-}
-
-pub async fn client_summary(
-    pool: &SqlitePool,
-    company_id: i64,
-    client_id: i64,
-) -> AppResult<ClientSummary> {
-    let year = format::today().year();
-    let (from, to) = (format!("{year:04}-01-01"), format!("{year:04}-12-31"));
-    let minutes: i64 = sqlx::query_scalar!(
-        r#"SELECT COALESCE(SUM(minutes), 0) AS "m!: i64" FROM time_entries
-           WHERE company_id = ? AND client_id = ? AND archived_at IS NULL AND date BETWEEN ? AND ?"#,
-        company_id,
-        client_id,
-        from,
-        to
-    )
-    .fetch_one(pool)
-    .await?;
-    let groups =
-        crate::modules::unbilled::groups(pool, company_id, Some(client_id), None, None).await?;
-    Ok(ClientSummary {
-        year,
-        minutes_this_year: minutes,
-        unbilled_minutes: groups.iter().map(|g| g.minutes).sum(),
-        unbilled_cents: groups.iter().map(|g| g.amount_cents).sum(),
-    })
-}
-
 /// Total minutes in a date range for the company (optionally one user).
 pub async fn minutes_between(
     pool: &SqlitePool,

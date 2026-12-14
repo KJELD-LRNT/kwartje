@@ -591,6 +591,38 @@ async fn year_overview_balances_with_the_odometer() {
     assert!(r.body.contains("€ 29,44"), "128 × € 0,23");
     // dashboard tile (November is not necessarily the current month; just render)
     assert_eq!(x.app.get("/").await.status, StatusCode::OK);
+
+    // Klant › Ritten: both legs to the client in November, nothing else
+    let tab = format!("/klanten/{}/ritten", x.client);
+    let r = x.app.get(&format!("{tab}?periode=2026-11")).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert!(r.body.contains("10-11-2026") && !r.body.contains("12-11-2026"));
+    assert!(r.body.contains("€ 14,72"), "64 km × € 0,23 per leg");
+    assert!(r.body.contains("€ 29,44") && r.body.contains("<th class=\"num\">128</th>"));
+    assert!(r.body.contains("te factureren"));
+    let r = x.app.get(&format!("{tab}?periode=2026-03")).await;
+    assert!(r.body.contains("Geen ritten voor Klant A in maart 2026"));
+    let r = x
+        .app
+        .get(&format!("/klanten/{}/ritten.csv?periode=2026-k4", x.client))
+        .await;
+    assert_eq!(r.status, StatusCode::OK);
+    let lines: Vec<&str> = r.body.trim_start_matches('\u{feff}').lines().collect();
+    assert_eq!(
+        lines[0],
+        "Datum;Medewerker;Voertuig;Kenteken;Van;Naar;Doel;Km;Zakelijk;Tarief;Prijs per km;Bedrag excl. btw;Gefactureerd"
+    );
+    assert_eq!(lines.len(), 3, "header + 2 legs: {lines:?}");
+    assert!(
+        lines[1].starts_with("10-11-2026;") && lines[1].ends_with(";64;ja;Km;0,23;14,72;nee"),
+        "{}",
+        lines[1]
+    );
+
+    // Overzicht: the open km count towards Te factureren
+    let r = x.app.get(&format!("/klanten/{}", x.client)).await;
+    assert!(r.body.contains("128 km") && r.body.contains("€ 29,44"));
+    assert!(r.body.contains("Factuur maken"));
 }
 
 async fn km_mode(x: &Fx, mode: &str) {

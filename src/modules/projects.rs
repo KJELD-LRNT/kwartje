@@ -227,7 +227,7 @@ async fn create(
     Path(client_id): Path<i64>,
     Form(f): Form<NameForm>,
 ) -> AppResult<Response> {
-    let back = format!("/klanten/{client_id}");
+    let back = format!("/klanten/{client_id}/tarieven");
     match insert(&st.pool, company.id, client_id, &f.name, Some(user.id)).await {
         Ok(_) => flash::ok(&session, &format!("Project {} toegevoegd.", f.name.trim())).await?,
         Err(AppError::BadRequest(msg)) => flash::error(&session, &msg).await?,
@@ -253,7 +253,7 @@ async fn save(
         Err(AppError::BadRequest(msg)) => flash::error(&session, &msg).await?,
         Err(e) => return Err(e),
     }
-    Ok(redirect(&format!("/klanten/{client_id}")))
+    Ok(redirect(&format!("/klanten/{client_id}/tarieven")))
 }
 
 async fn archive(
@@ -265,7 +265,7 @@ async fn archive(
 ) -> AppResult<Response> {
     let p = set_archived(&st.pool, company.id, id, true, user.id).await?;
     flash::ok(&session, &format!("Project {} gearchiveerd.", p.name)).await?;
-    Ok(redirect(&format!("/klanten/{}", p.client_id)))
+    Ok(redirect(&format!("/klanten/{}/tarieven", p.client_id)))
 }
 
 async fn unarchive(
@@ -277,5 +277,5 @@ async fn unarchive(
 ) -> AppResult<Response> {
     let p = set_archived(&st.pool, company.id, id, false, user.id).await?;
     flash::ok(&session, &format!("Project {} teruggezet.", p.name)).await?;
-    Ok(redirect(&format!("/klanten/{}", p.client_id)))
+    Ok(redirect(&format!("/klanten/{}/tarieven", p.client_id)))
 }

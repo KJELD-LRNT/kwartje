@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Facturen · {{ c.name }}{% endblock %}
+{% block content %}
+{% include "clients/_head.html" %}
+
+<section>
+  <div class="actions page-head">
+    <h2>Facturen</h2>
+    {% if c.archived_at.is_none() %}<a href="/facturen/nieuw?klant={{ c.id }}" role="button" class="secondary outline">Factuur maken</a>{% endif %}
+  </div>
+  {% if invoices.is_empty() %}<p class="muted">Nog geen facturen.</p>{% else %}
+  {% let rows = invoices %}{% include "invoices/_rows.html" %}
+  {% endif %}
+</section>
+
+<section>
+  <h2>Documenten</h2>
+  {% if documents.is_empty() %}<p class="muted">Geen documenten gekoppeld.</p>{% else %}
+  <ul>{% for d in documents %}<li><a href="/documenten/{{ d.id }}">{{ d.doc_date|date }} · {{ d.kind_label() }}{% if !d.supplier_label().is_empty() %} · {{ d.supplier_label() }}{% endif %}</a> {{ d.description }}</li>{% endfor %}</ul>
+  {% endif %}
+</section>
+{% endblock %}

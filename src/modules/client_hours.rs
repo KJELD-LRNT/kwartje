@@ -29,11 +29,11 @@ pub fn router() -> Router<AppState> {
 #[derive(Deserialize, Default)]
 pub struct Q {
     #[serde(default)]
-    periode: String,
+    pub periode: String,
     #[serde(default)]
-    van: String,
+    pub van: String,
     #[serde(default)]
-    tot: String,
+    pub tot: String,
     #[serde(default)]
     filter: String,
 }
@@ -71,7 +71,7 @@ impl Billable {
 }
 
 /// The period asked for; nothing asked: this month.
-fn period(q: &Q) -> AppResult<Period> {
+pub(crate) fn period(q: &Q) -> AppResult<Period> {
     if q.periode.trim().is_empty() && q.van.trim().is_empty() && q.tot.trim().is_empty() {
         return Ok(Period::this_month(format::today()));
     }
@@ -162,7 +162,7 @@ async fn page(
 }
 
 /// `Bakker & Zn.` → `bakker-zn` (for file names).
-fn slug(s: &str) -> String {
+pub(crate) fn slug(s: &str) -> String {
     let mut out = String::new();
     for ch in s.to_lowercase().chars() {
         if ch.is_ascii_alphanumeric() {
