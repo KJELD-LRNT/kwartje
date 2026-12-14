@@ -37,6 +37,47 @@
   </article>
 </div>
 
+{% let ch = st.charts %}
+<div class="actions page-head dash-charts-head">
+  <p class="section-title">Grafieken {{ ch.year }}</p>
+  <nav class="date-nav" aria-label="Jaar kiezen">
+    <a href="/?jaar={{ ch.year - 1 }}" class="nav-btn" title="Vorig jaar" aria-label="Vorig jaar"><svg class="icon"><use href="/static/icons.svg?v={{ l.version }}#prev"/></svg></a>
+    <a href="/" class="nav-today">dit jaar</a>
+    <a href="/?jaar={{ ch.year + 1 }}" class="nav-btn" title="Volgend jaar" aria-label="Volgend jaar"><svg class="icon"><use href="/static/icons.svg?v={{ l.version }}#next"/></svg></a>
+  </nav>
+</div>
+<article class="chart">
+  <div class="actions page-head"><h3>Omzet en kosten per maand</h3><small class="muted">excl. btw</small></div>
+  {% if ch.finance.is_empty() %}<p class="muted">Geen facturen of kosten in {{ ch.year }}.</p>{% else %}
+  <div class="legend"><span><i class="key bar-a"></i>Omzet (facturen)</span><span><i class="key bar-b"></i>Kosten (inkoopfacturen en bonnen)</span></div>
+  {{ ch.finance|safe }}
+  {% endif %}
+  <div class="grid totals chart-sum">
+    <div><small class="muted">Omzet</small><p class="big">{{ ch.revenue_cents|amount }}</p></div>
+    <div><small class="muted">Kosten</small><p class="big">{{ ch.costs_cents|amount }}</p></div>
+    <div><small class="muted">Resultaat</small><p class="big{% if ch.result_cents() < 0 %} bad{% endif %}">{{ ch.result_cents()|amount }}</p></div>
+  </div>
+  <small class="muted">Omzet: verstuurde facturen en creditnota's op factuurdatum. Kosten: inkoopfacturen en bonnen in Documenten, op documentdatum.{% if ch.docs_without_amount > 0 %} <a href="/documenten">{{ ch.docs_without_amount }} document(en) zonder bedrag</a> tellen nog niet mee.{% endif %}</small>
+</article>
+<div class="grid">
+  <article class="chart">
+    <h3>Uren per maand</h3>
+    {% if ch.hours.is_empty() %}<p class="muted">Geen uren in {{ ch.year }}.</p>{% else %}
+    <div class="legend"><span><i class="key bar-a"></i>Declarabel</span><span><i class="key bar-b"></i>Niet declarabel</span></div>
+    {{ ch.hours|safe }}
+    <p><small class="muted">{{ ch.hours_minutes|duration }} uur, waarvan {{ ch.billable_minutes|duration }} declarabel · <a href="/rapportage/uren?jaar={{ ch.year }}">rapportage</a></small></p>
+    {% endif %}
+  </article>
+  <article class="chart">
+    <h3>Banksaldo einde maand</h3>
+    {% if ch.bank.is_empty() %}<p class="muted">Nog geen afschriften met saldo{% if l.can_edit() %} · <a href="/bank/importeren">importeren</a>{% endif %}</p>{% else %}
+    <div class="legend"><span>Eindsaldo van de geïmporteerde afschriften</span></div>
+    {{ ch.bank|safe }}
+    {% if let Some((b, d)) = ch.bank_last %}<p><small class="muted">Laatste saldo {{ b|amount }} op {{ d|date }}</small></p>{% endif %}
+    {% endif %}
+  </article>
+</div>
+
 <p class="section-title">Werk</p>
 <div class="grid totals">
   <article><small class="muted">Jouw uren deze week</small><p class="big">{{ st.week_minutes|duration }}</p><a href="/uren">weekoverzicht</a></article>

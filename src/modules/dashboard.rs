@@ -1,11 +1,13 @@
-//! Dashboard per company: company summary, hours this week/month, unbilled.
-//! invoices, documents, BTW estimate, quotes and recurring drafts.
+//! Dashboard per company: what needs attention, charts for the year
+//! (revenue and costs, hours, bank balance), hours this week/month,
+//! unbilled, invoices, documents, BTW estimate, quotes and recurring drafts.
 
 use askama::Template;
 use askama_web::WebTemplate;
-use axum::extract::State;
+use axum::extract::{Query, State};
 use axum::routing::get;
 use axum::Router;
+use serde::Deserialize;
 use time::Duration;
 
 use super::companies::{self, Company};
@@ -35,6 +37,13 @@ pub struct Stats {
     pub open_quotes: usize,
     pub bank: Vec<super::bank::Tracker>,
     pub without_document: i64,
+    pub charts: super::dashboard_charts::Charts,
+}
+
+#[derive(Deserialize, Default)]
+struct DashQuery {
+    /// Year of the charts (default: this year).
+    jaar: Option<i32>,
 }
 
 /// Hours this year per user (everyone, this company).
@@ -87,6 +96,7 @@ async fn dashboard(
     State(st): State<AppState>,
     Page(l): Page,
     user: AuthUser,
+    Query(q): Query<DashQuery>,
 ) -> AppResult<DashboardPage> {
     if l.company_id == 0 {
         return Ok(DashboardPage {
@@ -128,7 +138,12 @@ async fn dashboard(
         time::Date::from_calendar_date(today.year(), time::Month::January, 1).expect("valid date");
     let year_to = time::Date::from_calendar_date(today.year(), time::Month::December, 31)
         .expect("valid date");
+    let chart_year = q
+        .jaar
+        .filter(|y| (2000..=2100).contains(y))
+        .unwrap_or_else(|| today.year());
     let stats = Stats {
+        charts: super::dashboard_charts::build(&st.pool, company.id, chart_year).await?,
         year: today.year(),
         year_per_user: year_per_user(&st.pool, company.id, &iso(year_from), &iso(year_to)).await?,
         btw_balance_cents: btw.summary.balance_cents(),

@@ -9,6 +9,7 @@ pub mod client_tabs;
 pub mod clients;
 pub mod companies;
 pub mod dashboard;
+pub mod dashboard_charts;
 pub mod documents;
 pub mod export_view;
 pub mod hours;

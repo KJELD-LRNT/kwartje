@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT doc_date, amount_cents, vat_cents FROM documents\n           WHERE company_id = ? AND kind IN ('purchase_invoice', 'receipt')\n             AND archived_at IS NULL AND doc_date BETWEEN ? AND ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "doc_date",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "doc_date"
+          }
+        }
+      },
+      {
+        "name": "amount_cents",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "amount_cents"
+          }
+        }
+      },
+      {
+        "name": "vat_cents",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "vat_cents"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "b7e7bd48f9da6b653debb212a553aac32a27ecda3d1ac54a62ecda93657cfd7e"
+}

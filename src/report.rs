@@ -161,7 +161,8 @@ pub struct Column {
     pub title: String,
 }
 
-const W: f64 = 1000.0;
+/// Default drawing width of a chart (viewBox units).
+pub const W: f64 = 1000.0;
 
 /// A "nice" axis step (1, 2 or 5 × 10ⁿ display units) that splits `span`
 /// display units into at most 5 parts.
@@ -181,37 +182,122 @@ fn nice_step(span: i64) -> i64 {
     }
 }
 
+/// The value axis of a column or line chart: round steps from `min` to
+/// `max` (in the values' own unit), drawn as grid lines on the left.
+struct Axis {
+    /// Drawing width (viewBox units); text stays the same size, so a chart
+    /// shown at half width is drawn about half as wide.
+    w: f64,
+    min: i64,
+    max: i64,
+    step: i64,
+    zero: f64,
+    scale: f64,
+}
+
+const CHART_H: f64 = 280.0;
+const CHART_TOP: f64 = 26.0;
+const CHART_BOTTOM: f64 = 28.0;
+const CHART_LEFT: f64 = 78.0;
+
+impl Axis {
+    /// `unit` is one display unit in the values' own unit (60 for minutes
+    /// shown as hours, 100 for cents shown as euros, 1 for km): grid lines
+    /// fall on whole multiples of it. The axis ends on the first whole step
+    /// past the data, at least one step above zero.
+    fn new(w: f64, data_min: i64, data_max: i64, unit: i64) -> Self {
+        let unit = unit.max(1);
+        // Both ≥ 0 (i64::div_ceil is not stable).
+        let ceil = |a: i64, b: i64| (a + b - 1) / b;
+        let up = ceil(data_max.max(0), unit);
+        let down = ceil(-data_min.min(0), unit);
+        let step = nice_step((up + down).max(1));
+        let max = ceil(up, step).max(1) * step * unit;
+        let min = -(ceil(down, step) * step * unit);
+        let scale = (CHART_H - CHART_TOP - CHART_BOTTOM) / (max - min).max(1) as f64;
+        Axis {
+            w,
+            min,
+            max,
+            step: step * unit,
+            zero: CHART_TOP + max as f64 * scale,
+            scale,
+        }
+    }
+
+    fn y(&self, v: i64) -> f64 {
+        self.zero - v as f64 * self.scale
+    }
+
+    /// `<svg>` start with the grid lines and their values.
+    fn open(&self, fmt: &impl Fn(i64) -> String) -> String {
+        let w = self.w;
+        let mut s = format!(r#"<svg class="chart-svg" viewBox="0 0 {w} {CHART_H}" role="img">"#);
+        let mut v = self.min;
+        while v <= self.max {
+            let gy = self.y(v);
+            let class = if v == 0 { "axis" } else { "grid" };
+            let label = if v == 0 { "0".to_string() } else { fmt(v) };
+            let _ = write!(
+                s,
+                r#"<line class="{class}" x1="{CHART_LEFT}" x2="{w}" y1="{gy:.1}" y2="{gy:.1}"/><text class="tick yval" x="{:.1}" y="{:.1}" text-anchor="end">{}</text>"#,
+                CHART_LEFT - 10.0,
+                gy + 4.5,
+                esc(&label)
+            );
+            v += self.step;
+        }
+        s
+    }
+}
+
+/// Width of one column's slot, and its left edge.
+fn slots(w: f64, n: usize) -> (f64, impl Fn(usize) -> f64) {
+    let slot = (w - CHART_LEFT) / n.max(1) as f64;
+    (slot, move |i: usize| CHART_LEFT + slot * i as f64)
+}
+
+/// A column's hover target and its label under the axis; leaves the `<g>`
+/// open for the marks.
+fn column_open(s: &mut String, x0: f64, slot: f64, title: &str) {
+    let _ = write!(
+        s,
+        r#"<g><title>{}</title><rect class="hit" x="{x0:.1}" y="0" width="{slot:.1}" height="{CHART_H}"/>"#,
+        esc(title)
+    );
+}
+
+fn column_close(s: &mut String, cx: f64, label: &str) {
+    let _ = write!(
+        s,
+        r#"<text class="tick" x="{cx:.1}" y="{:.1}" text-anchor="middle">{}</text></g>"#,
+        CHART_H - 8.0,
+        esc(label)
+    );
+}
+
 /// Vertical bars, one per column, with a value axis and grid lines on the
-/// left. `unit` is one display unit in the values' own unit (60 for minutes
-/// shown as hours, 100 for cents shown as euros, 1 for km): axis lines fall
-/// on whole multiples of it. Only the highest (and the lowest negative)
-/// column get a value label; the table under the chart has every number.
+/// left (see `Axis::new` for `unit`); `b` is stacked on `a`. Only the
+/// highest (and the lowest negative) column get a value label; the table
+/// under the chart has every number.
 pub fn columns_svg(cols: &[Column], unit: i64, fmt: impl Fn(i64) -> String) -> String {
-    let (h, top, bottom, left) = (280.0, 26.0, 28.0, 78.0);
-    let unit = unit.max(1);
+    columns_svg_w(W, cols, unit, fmt)
+}
+
+/// `columns_svg` drawn `w` wide (smaller for a chart at half width).
+pub fn columns_svg_w(w: f64, cols: &[Column], unit: i64, fmt: impl Fn(i64) -> String) -> String {
     let total = |c: &Column| c.a + c.b.max(0);
-    let data_max = cols
-        .iter()
-        .map(|c| total(c).max(c.prev.unwrap_or(0)))
-        .max()
-        .unwrap_or(0)
-        .max(0);
-    let data_min = cols.iter().map(|c| c.a.min(0)).min().unwrap_or(0);
-    // Axis ends on whole steps, at least one step above zero.
-    // Both ≥ 0 (i64::div_ceil is not stable).
-    let ceil = |a: i64, b: i64| (a + b - 1) / b;
-    let up = ceil(data_max, unit);
-    let down = ceil(-data_min, unit);
-    let step = nice_step((up + down).max(1));
-    let max = ceil(up, step).max(1) * step * unit;
-    let min = -(ceil(down, step) * step * unit);
-    let range = (max - min).max(1) as f64;
-    let plot = h - top - bottom;
-    let scale = plot / range;
-    let zero = top + max as f64 * scale;
-    let y = |v: i64| zero - v as f64 * scale;
-    let n = cols.len().max(1) as f64;
-    let slot = (W - left) / n;
+    let ax = Axis::new(
+        w,
+        cols.iter().map(|c| c.a.min(0)).min().unwrap_or(0),
+        cols.iter()
+            .map(|c| total(c).max(c.prev.unwrap_or(0)))
+            .max()
+            .unwrap_or(0),
+        unit,
+    );
+    let y = |v: i64| ax.y(v);
+    let (slot, left_of) = slots(w, cols.len());
     let bw = (slot * 0.56).min(46.0);
     let hi = cols
         .iter()
@@ -226,38 +312,18 @@ pub fn columns_svg(cols: &[Column], unit: i64, fmt: impl Fn(i64) -> String) -> S
         .min_by_key(|(_, c)| c.a)
         .map(|(i, _)| i);
 
-    let mut s = format!(r#"<svg class="chart-svg" viewBox="0 0 {W} {h}" role="img">"#);
-    // Grid lines and their values.
-    let mut v = min;
-    while v <= max {
-        let gy = y(v);
-        let class = if v == 0 { "axis" } else { "grid" };
-        let label = if v == 0 { "0".to_string() } else { fmt(v) };
-        let _ = write!(
-            s,
-            r#"<line class="{class}" x1="{left}" x2="{W}" y1="{gy:.1}" y2="{gy:.1}"/><text class="tick yval" x="{:.1}" y="{:.1}" text-anchor="end">{}</text>"#,
-            left - 10.0,
-            gy + 4.5,
-            esc(&label)
-        );
-        v += step * unit;
-    }
+    let mut s = ax.open(&fmt);
     for (i, c) in cols.iter().enumerate() {
-        let x0 = left + slot * i as f64;
+        let x0 = left_of(i);
         let x = x0 + (slot - bw) / 2.0;
         let cx = x + bw / 2.0;
-        let _ = write!(s, "<g><title>{}</title>", esc(&c.title));
-        // Hit target: the whole slot.
-        let _ = write!(
-            s,
-            r#"<rect class="hit" x="{x0:.1}" y="0" width="{slot:.1}" height="{h}"/>"#
-        );
+        column_open(&mut s, x0, slot, &c.title);
         let has_b = c.b > 0;
         if c.a != 0 {
             let _ = write!(
                 s,
                 r#"<path class="bar-a" d="{}"/>"#,
-                segment(x, bw, zero, y(c.a), !has_b || c.a < 0)
+                segment(x, bw, ax.zero, y(c.a), !has_b || c.a < 0)
             );
         }
         if has_b {
@@ -272,7 +338,7 @@ pub fn columns_svg(cols: &[Column], unit: i64, fmt: impl Fn(i64) -> String) -> S
             let _ = write!(
                 s,
                 r#"<circle class="bar-prev" cx="{cx:.1}" cy="{:.1}" r="4.5"/>"#,
-                y(p.max(min))
+                y(p.max(ax.min))
             );
         }
         if Some(i) == hi {
@@ -292,12 +358,99 @@ pub fn columns_svg(cols: &[Column], unit: i64, fmt: impl Fn(i64) -> String) -> S
                 esc(&fmt(c.a))
             );
         }
+        column_close(&mut s, cx, &c.label);
+    }
+    s.push_str("</svg>");
+    s
+}
+
+/// Two bars side by side per column: `a` (left) and `b` (right), e.g.
+/// revenue and costs. Either may be negative (a credit note).
+pub fn pairs_svg(cols: &[Column], unit: i64, fmt: impl Fn(i64) -> String) -> String {
+    let ax = Axis::new(
+        W,
+        cols.iter().map(|c| c.a.min(c.b)).min().unwrap_or(0),
+        cols.iter().map(|c| c.a.max(c.b)).max().unwrap_or(0),
+        unit,
+    );
+    let (slot, left_of) = slots(W, cols.len());
+    let bw = (slot * 0.3).min(24.0);
+    let mut s = ax.open(&fmt);
+    for (i, c) in cols.iter().enumerate() {
+        let x0 = left_of(i);
+        let cx = x0 + slot / 2.0;
+        column_open(&mut s, x0, slot, &c.title);
+        for (class, v, x) in [("bar-a", c.a, cx - bw - 1.5), ("bar-b", c.b, cx + 1.5)] {
+            if v != 0 {
+                let _ = write!(
+                    s,
+                    r#"<path class="{class}" d="{}"/>"#,
+                    segment(x, bw, ax.zero, ax.y(v), true)
+                );
+            }
+        }
+        column_close(&mut s, cx, &c.label);
+    }
+    s.push_str("</svg>");
+    s
+}
+
+/// One point of a line chart; `None` leaves a gap (no data that month).
+#[derive(Debug, Clone, Default)]
+pub struct Point {
+    pub label: String,
+    pub value: Option<i64>,
+    pub title: String,
+}
+
+/// A line through the known points (gaps where `value` is None) with a
+/// light area under it, on a value axis like `columns_svg`, drawn `w` wide.
+pub fn line_svg(w: f64, points: &[Point], unit: i64, fmt: impl Fn(i64) -> String) -> String {
+    let vals = || points.iter().filter_map(|p| p.value);
+    let ax = Axis::new(
+        w,
+        vals().min().unwrap_or(0),
+        vals().max().unwrap_or(0),
+        unit,
+    );
+    let (slot, left_of) = slots(w, points.len());
+    let cx = |i: usize| left_of(i) + slot / 2.0;
+    let mut s = ax.open(&fmt);
+    // Runs of consecutive known points.
+    let mut runs: Vec<Vec<(f64, f64)>> = Vec::new();
+    let mut run: Vec<(f64, f64)> = Vec::new();
+    for (i, p) in points.iter().enumerate() {
+        match p.value {
+            Some(v) => run.push((cx(i), ax.y(v))),
+            None if !run.is_empty() => runs.push(std::mem::take(&mut run)),
+            None => {}
+        }
+    }
+    if !run.is_empty() {
+        runs.push(run);
+    }
+    for r in &runs {
+        let path: Vec<String> = r.iter().map(|(x, y)| format!("{x:.1},{y:.1}")).collect();
+        let (first, last) = (r[0].0, r[r.len() - 1].0);
+        let z = ax.zero;
         let _ = write!(
             s,
-            r#"<text class="tick" x="{cx:.1}" y="{:.1}" text-anchor="middle">{}</text></g>"#,
-            h - 8.0,
-            esc(&c.label)
+            r#"<path class="line-area" d="M{} L{last:.1},{z:.1} L{first:.1},{z:.1} Z"/><path class="line" d="M{}"/>"#,
+            path.join(" L"),
+            path.join(" L")
         );
+    }
+    for (i, p) in points.iter().enumerate() {
+        column_open(&mut s, left_of(i), slot, &p.title);
+        if let Some(v) = p.value {
+            let _ = write!(
+                s,
+                r#"<circle class="dot" cx="{:.1}" cy="{:.1}" r="4.5"/>"#,
+                cx(i),
+                ax.y(v)
+            );
+        }
+        column_close(&mut s, cx(i), &p.label);
     }
     s.push_str("</svg>");
     s
@@ -501,6 +654,36 @@ mod tests {
             euros,
         );
         assert!(s.contains(">€ 4.000<") && s.contains(">€ -2.000<"), "{s}");
+    }
+
+    #[test]
+    fn pairs_and_lines() {
+        let s = pairs_svg(
+            &[Column {
+                label: "jan".into(),
+                a: 250_000,
+                b: 60_000,
+                title: "jan".into(),
+                ..Default::default()
+            }],
+            100,
+            euros,
+        );
+        assert!(s.contains("bar-a") && s.contains("bar-b") && s.contains(">€ 2.500<"));
+        let pts: Vec<Point> = [Some(410_000), None, Some(520_000), Some(-10_000)]
+            .into_iter()
+            .map(|v| Point {
+                value: v,
+                ..Default::default()
+            })
+            .collect();
+        let s = line_svg(500.0, &pts, 100, euros);
+        // Two runs around the gap; the axis goes below zero.
+        assert_eq!(s.matches(r#"class="line""#).count(), 2);
+        assert_eq!(s.matches(r#"class="dot""#).count(), 3);
+        assert!(s.contains(">€ -2.000<") || s.contains(">€ -1.000<"), "{s}");
+        let empty = line_svg(500.0, &[], 100, euros);
+        assert!(!empty.contains("NaN"));
     }
 
     #[test]
