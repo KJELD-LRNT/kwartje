@@ -215,6 +215,11 @@ async fn tariff_is_resolved_and_snapshotted() {
     assert!(week.body.contains("maandag 23-11-2026"));
     assert!(week.body.contains("Wedstrijd bekeken"));
     assert!(week.body.contains("2:15"), "week total 1:30 + 0:45");
+    assert!(
+        week.body
+            .contains("<span class=\"h1-sub\">november 2026</span>"),
+        "the week's month next to the week number"
+    );
 }
 
 #[tokio::test]
@@ -542,12 +547,32 @@ async fn te_factureren_lists_only_billable_uninvoiced_hours() {
         "€ 0 lines are billable"
     );
     assert!(r.body.contains("€ 142,50"), "1,5 h × € 95");
-    assert!(r.body.contains("Totaal: 2:30 uur · € 142,50"), "{}", r.body);
+    assert!(r.body.contains("<p class=\"big\">2:30</p>"), "{}", r.body);
+    assert!(
+        r.body.contains("<p class=\"big\">€ 142,50</p>"),
+        "{}",
+        r.body
+    );
+    assert!(r.body.contains("Factuur maken"));
     assert!(!r.body.contains("Administratie"));
 
     // period filter
     let r = x.app.get("/te-factureren?from=24-11-2026").await;
     assert!(!r.body.contains("Klant B"));
+
+    // one month: November has both clients, the month after nothing
+    let r = x.app.get("/te-factureren?maand=2026-11").await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert!(r.body.contains("november 2026") && r.body.contains("Klant B"));
+    assert!(
+        r.body.contains("from=2026-11-01&#38;to=2026-11-30"),
+        "{}",
+        r.body
+    );
+    let r = x.app.get("/te-factureren?maand=2027-01").await;
+    assert!(r.body.contains("Niets te factureren in januari 2027"));
+    let r = x.app.get("/te-factureren?maand=13-2026").await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
 
     // client page summary + recent hours
     let page = x.app.get(&format!("/klanten/{}", x.client_b)).await;

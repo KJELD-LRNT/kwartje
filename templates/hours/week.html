@@ -3,9 +3,9 @@
 {% block content %}
 {% let v = l.version %}
 <div class="title-row">
-  <h1><svg class="icon" aria-hidden="true"><use href="/static/icons.svg?v={{ v }}#clock"/></svg>Uren – {{ title }}</h1>
+  <h1><svg class="icon" aria-hidden="true"><use href="/static/icons.svg?v={{ v }}#clock"/></svg>Uren – {{ title }}{% if !title_months.is_empty() %} <span class="h1-sub">{{ title_months }}</span>{% endif %}</h1>
   <nav class="date-nav" aria-label="Datum kiezen">
-    {% let jump_action = "/uren" %}{% let jump_date = jump_date() %}{% let jump_key = "gebruiker" %}{% let jump_val = user_id %}
+    {% let jump_name = "dag" %}{% let jump_action = "/uren" %}{% let jump_date = jump_date() %}{% let jump_key = "gebruiker" %}{% let jump_val = user_id %}
     {% include "_date_jump.html" %}
     <a href="/uren?week={{ prev }}&amp;gebruiker={{ user_id }}" class="nav-btn" title="Vorige week" aria-label="Vorige week"><svg class="icon"><use href="/static/icons.svg?v={{ v }}#prev2"/></svg></a>
     <a href="/uren?dag={{ prev_day }}&amp;gebruiker={{ user_id }}" class="nav-btn" title="Vorige dag" aria-label="Vorige dag"><svg class="icon"><use href="/static/icons.svg?v={{ v }}#prev"/></svg></a>
