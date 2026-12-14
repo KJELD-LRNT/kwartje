@@ -565,4 +565,14 @@ async fn dashboard_shows_the_tracker() {
         "{page}"
     );
     assert!(page.contains("3 nog te koppelen"));
+    // The closing balance of the latest statement.
+    assert!(page.contains("Banksaldo"));
+    assert!(page.contains("€ 2.155,15"), "{page}");
+    assert!(page.contains("op 31-01-2027"));
+    // The balance line: January only (no statements after it).
+    assert!(page.contains("Nog geen afschriften met saldo"));
+    let page = x.app.get("/?jaar=2027").await.body;
+    assert!(page.contains("Eind januari 2027: € 2.155,15"), "{page}");
+    assert!(page.contains("Februari 2027: geen afschrift"));
+    assert!(page.contains("Laatste saldo € 2.155,15 op 31-01-2027"));
 }

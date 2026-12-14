@@ -203,7 +203,7 @@ pub async fn build(pool: &sqlx::SqlitePool, company_id: i64, q: &Q) -> AppResult
                 ..Default::default()
             })
             .collect();
-        chart = report::columns_svg(&cs, |v| format!("{} km", report::num(v)));
+        chart = report::columns_svg(&cs, 1, |v| format!("{} km", report::num(v)));
         chart_title = format!("Kilometers per maand, {year}");
         legend = vec![
             ("bar-a", "Zakelijk".to_string()),

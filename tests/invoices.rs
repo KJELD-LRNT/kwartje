@@ -1078,3 +1078,48 @@ async fn client_prefix_is_required_to_issue_and_unique_per_company() {
         .await
         .is_err());
 }
+
+#[tokio::test]
+async fn dashboard_charts_revenue_costs_and_hours() {
+    let mut x = fx().await;
+    let a = x.draft(&[]).await;
+    x.issue(a, "2026-11-30").await;
+    let subtotal: i64 = sqlx::query_scalar("SELECT subtotal_cents FROM invoices WHERE id = ?")
+        .bind(a)
+        .fetch_one(&x.app.pool)
+        .await
+        .unwrap();
+    // A purchase invoice of € 121 incl. € 21 btw: € 100 costs.
+    x.app.get("/documenten/nieuw").await;
+    let r = x
+        .app
+        .upload(
+            "/documenten/nieuw",
+            &[
+                ("kind", "purchase_invoice"),
+                ("doc_date", "2026-11-15"),
+                ("supplier", "Leverancier"),
+                ("amount", "121,00"),
+                ("vat", "21,00"),
+                ("description", ""),
+            ],
+            Some(("file", "f.pdf", b"%PDF-1.4\n%%EOF\n".as_slice())),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::SEE_OTHER, "{}", r.body);
+
+    let page = x.app.get("/?jaar=2026").await.body;
+    assert!(page.contains("Omzet en kosten per maand"));
+    assert!(page.contains("november 2026: omzet") || page.contains("November 2026: omzet"));
+    let money = |c: i64| kwartje::format::amount(c);
+    assert!(page.contains(&money(subtotal)), "{page}");
+    assert!(page.contains(&money(10_000)));
+    assert!(page.contains(&money(subtotal - 10_000)));
+    // The invoiced hours are in the hours chart.
+    assert!(page.contains("Uren per maand"));
+    assert!(page.contains("uur, waarvan"));
+    // Another year: nothing.
+    let page = x.app.get("/?jaar=2025").await.body;
+    assert!(page.contains("Geen facturen of kosten in 2025."));
+    assert!(page.contains("Geen uren in 2025."));
+}

@@ -669,7 +669,7 @@ async fn show_page(
                 ..Default::default()
             })
             .collect();
-        crate::report::columns_svg(&cols, crate::report::hours_short)
+        crate::report::columns_svg(&cols, 60, crate::report::hours_short)
     };
     let projects = super::projects::summaries_for_client(&st.pool, company.id, id).await?;
     Ok(ShowPage {

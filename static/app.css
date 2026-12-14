@@ -778,3 +778,13 @@ progress.budget.over { --pico-progress-color: var(--k-warn); color: var(--k-warn
 progress.budget.over::-webkit-progress-value { background: var(--k-warn); }
 progress.budget.over::-moz-progress-bar { background: var(--k-warn); }
 table.client-projects progress.budget { width: 8rem; margin: 0; vertical-align: middle; }
+.chart-svg .grid { stroke: var(--pico-muted-border-color); stroke-dasharray: 3 4; opacity: 0.8; }
+.chart-svg .tick.yval { font-size: 12px; font-variant-numeric: tabular-nums; }
+.chart-svg .line { fill: none; stroke: var(--k-chart-a); stroke-width: 3; stroke-linejoin: round; }
+.chart-svg .line-area { fill: var(--k-chart-a); opacity: 0.12; }
+.chart-svg .dot { fill: var(--k-surface); stroke: var(--k-chart-a); stroke-width: 2.5; }
+.chart-svg g:hover .dot { fill: var(--k-chart-a); }
+.chart-sum { margin: 1rem 0 0.5rem; text-align: center; }
+.chart-sum .big { margin: 0; }
+.dash-charts-head { margin-top: 1.5rem; }
+.dash-charts-head .section-title { margin: 0; }

@@ -3,7 +3,7 @@
 //! downloaded as CSV with exactly the same rows.
 
 mod clients;
-mod hours;
+pub mod hours;
 mod invoices;
 mod km;
 

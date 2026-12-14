@@ -241,7 +241,7 @@ pub async fn build(pool: &sqlx::SqlitePool, company_id: i64, q: &Q) -> AppResult
                 });
                 rows.push(line(Val::Text(long(i)), a, compare.then_some(p)));
             }
-            chart = report::columns_svg(&cols, report::euros);
+            chart = report::columns_svg(&cols, 100, report::euros);
             chart_title = format!(
                 "Gefactureerd per {}, {year}",
                 if per == "maand" { "maand" } else { "kwartaal" }
@@ -285,7 +285,7 @@ pub async fn build(pool: &sqlx::SqlitePool, company_id: i64, q: &Q) -> AppResult
                 });
                 rows.push(line(Val::Text(y.to_string()), a, None));
             }
-            chart = report::columns_svg(&cols, report::euros);
+            chart = report::columns_svg(&cols, 100, report::euros);
             chart_title = format!("Gefactureerd per jaar, {}–{year}", year - 4);
             table = Table {
                 cols: head("Jaar"),

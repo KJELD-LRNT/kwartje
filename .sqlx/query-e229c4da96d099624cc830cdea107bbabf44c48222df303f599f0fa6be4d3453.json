@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT a.id AS \"id!\", a.iban, a.name,\n                  (SELECT MAX(period_to) FROM bank_imports i WHERE i.bank_account_id = a.id) AS \"last_to: String\",\n                  (SELECT MAX(created_at) FROM bank_imports i WHERE i.bank_account_id = a.id) AS \"last_at: String\"\n           FROM bank_accounts a WHERE a.company_id = ? AND a.archived_at IS NULL ORDER BY a.id",
+  "query": "SELECT a.id AS \"id!\", a.iban, a.name,\n                  (SELECT MAX(period_to) FROM bank_imports i WHERE i.bank_account_id = a.id) AS \"last_to: String\",\n                  (SELECT MAX(created_at) FROM bank_imports i WHERE i.bank_account_id = a.id) AS \"last_at: String\",\n                  (SELECT closing_balance_cents FROM bank_imports i WHERE i.bank_account_id = a.id\n                   ORDER BY period_to DESC, id DESC LIMIT 1) AS \"balance: i64\"\n           FROM bank_accounts a WHERE a.company_id = ? AND a.archived_at IS NULL ORDER BY a.id",
   "describe": {
     "columns": [
       {
@@ -47,6 +47,17 @@
         "ordinal": 4,
         "type_info": "Text",
         "origin": "Expression"
+      },
+      {
+        "name": "balance: i64",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "bank_imports",
+            "name": "closing_balance_cents"
+          }
+        }
       }
     ],
     "parameters": {
@@ -57,8 +68,9 @@
       false,
       false,
       true,
+      true,
       true
     ]
   },
-  "hash": "3e723839b66592f9a45aa018958d8be8ba106c17859414d897c59851ff33a89b"
+  "hash": "e229c4da96d099624cc830cdea107bbabf44c48222df303f599f0fa6be4d3453"
 }

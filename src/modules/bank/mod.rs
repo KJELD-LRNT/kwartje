@@ -358,6 +358,10 @@ pub struct Tracker {
     pub ago: String,
     pub freshness: Freshness,
     pub to_match: i64,
+    /// Closing balance of the latest statement (CAMT.053 `CLBD`), and the
+    /// date it is from; None when that statement had no balance.
+    pub balance_cents: Option<i64>,
+    pub balance_date: Option<String>,
 }
 
 impl Tracker {
@@ -387,7 +391,9 @@ pub async fn trackers(pool: &SqlitePool, company_id: i64, today: Date) -> AppRes
     let rows = sqlx::query!(
         r#"SELECT a.id AS "id!", a.iban, a.name,
                   (SELECT MAX(period_to) FROM bank_imports i WHERE i.bank_account_id = a.id) AS "last_to: String",
-                  (SELECT MAX(created_at) FROM bank_imports i WHERE i.bank_account_id = a.id) AS "last_at: String"
+                  (SELECT MAX(created_at) FROM bank_imports i WHERE i.bank_account_id = a.id) AS "last_at: String",
+                  (SELECT closing_balance_cents FROM bank_imports i WHERE i.bank_account_id = a.id
+                   ORDER BY period_to DESC, id DESC LIMIT 1) AS "balance: i64"
            FROM bank_accounts a WHERE a.company_id = ? AND a.archived_at IS NULL ORDER BY a.id"#,
         company_id
     )
@@ -402,6 +408,8 @@ pub async fn trackers(pool: &SqlitePool, company_id: i64, today: Date) -> AppRes
             ago: String::new(),
             freshness: Freshness::Rood,
             to_match,
+            balance_cents: None,
+            balance_date: None,
         }]);
     }
     let mut out = Vec::new();
@@ -419,6 +427,8 @@ pub async fn trackers(pool: &SqlitePool, company_id: i64, today: Date) -> AppRes
                 })
                 .map(|t| bank::days_ago(today, format::to_amsterdam(t).date()))
                 .unwrap_or_default(),
+            balance_date: r.balance.and(r.last_to.clone()),
+            balance_cents: r.balance,
             last_to: r.last_to,
             freshness: bank::freshness(today, last),
             to_match,
