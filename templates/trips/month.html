@@ -7,6 +7,8 @@
   <div class="actions">
     {% if is_day_view() %}
     <nav class="date-nav" aria-label="Datum kiezen">
+      {% let jump_action = "/kilometers" %}{% let jump_date = selected.clone() %}{% let jump_key = "voertuig" %}{% let jump_val = vehicle_filter.clone() %}
+      {% include "_date_jump.html" %}
       <a href="/kilometers?dag={{ prev_week }}&amp;voertuig={{ vehicle_filter }}" class="nav-btn" title="Week terug" aria-label="Week terug"><svg class="icon"><use href="/static/icons.svg?v={{ v }}#prev2"/></svg></a>
       <a href="/kilometers?dag={{ prev_day }}&amp;voertuig={{ vehicle_filter }}" class="nav-btn" title="Vorige dag" aria-label="Vorige dag"><svg class="icon"><use href="/static/icons.svg?v={{ v }}#prev"/></svg></a>
       <a href="/kilometers?dag={{ today }}&amp;voertuig={{ vehicle_filter }}" class="nav-today">vandaag</a>
@@ -15,6 +17,8 @@
     </nav>
     {% else %}
     <nav class="date-nav" aria-label="Maand kiezen">
+      {% let jump_action = "/kilometers" %}{% let jump_date = "{}-01"|format(month) %}{% let jump_key = "voertuig" %}{% let jump_val = vehicle_filter.clone() %}
+      {% include "_date_jump.html" %}
       <a href="/kilometers?maand={{ prev }}&amp;voertuig={{ vehicle_filter }}" class="nav-btn" title="Vorige maand" aria-label="Vorige maand"><svg class="icon"><use href="/static/icons.svg?v={{ v }}#prev"/></svg></a>
       <a href="/kilometers?maand={{ today[..7] }}&amp;voertuig={{ vehicle_filter }}" class="nav-today">deze maand</a>
       <a href="/kilometers?maand={{ next }}&amp;voertuig={{ vehicle_filter }}" class="nav-btn" title="Volgende maand" aria-label="Volgende maand"><svg class="icon"><use href="/static/icons.svg?v={{ v }}#next"/></svg></a>

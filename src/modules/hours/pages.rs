@@ -146,6 +146,15 @@ impl WeekPage {
     fn day_entries(&self) -> Option<&Day> {
         self.days.iter().find(|d| d.iso == self.selected)
     }
+    /// The date the calendar button starts on: the selected day, else the
+    /// Monday of the week shown.
+    fn jump_date(&self) -> String {
+        if self.selected.is_empty() {
+            self.days.first().map(|d| d.iso.clone()).unwrap_or_default()
+        } else {
+            self.selected.clone()
+        }
+    }
     fn err(&self, field: &str) -> &str {
         form::err(&self.errors, field)
     }
