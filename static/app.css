@@ -769,3 +769,5 @@ details.pp { position: relative; }
   .pp-months { grid-template-columns: repeat(4, 1fr); }
   .pp-quick { grid-template-columns: repeat(2, 1fr); }
 }
+.sum-tiles .sum-total { border-left: 4px solid var(--pico-primary); }
+.client-unbilled .page-head h2, section > .page-head h2 { margin: 0; }

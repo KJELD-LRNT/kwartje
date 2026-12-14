@@ -1,8 +1,47 @@
 {% extends "base.html" %}
 {% block title %}{{ c.name }}{% endblock %}
 {% block content %}
-{% let tab = "overzicht" %}{% include "clients/_head.html" %}
+{% include "clients/_head.html" %}
 
+<section class="client-unbilled">
+  <div class="actions page-head">
+    <h2>Te factureren</h2>
+    {% if (unbilled_minutes > 0 || unbilled_km > 0) && c.archived_at.is_none() %}<a href="/facturen/nieuw?klant={{ c.id }}" role="button">Factuur maken</a>{% endif %}
+  </div>
+  <div class="grid totals sum-tiles">
+    <article><small class="muted">Uren</small><p class="big">{% if unbilled_minutes > 0 %}{{ unbilled_hours_cents|amount }}{% else %}–{% endif %}</p><small class="muted">{% if unbilled_minutes > 0 %}{{ unbilled_minutes|duration }} uur{% else %}geen open uren{% endif %}</small></article>
+    <article><small class="muted">Ritten</small><p class="big">{% if unbilled_km > 0 %}{{ unbilled_km_cents|amount }}{% else %}–{% endif %}</p><small class="muted">{% if unbilled_km > 0 %}{{ unbilled_km }} km{% else %}geen open ritten{% endif %}</small></article>
+    <article class="sum-total"><small class="muted">Totaal</small><p class="big">{% if unbilled_cents() > 0 %}{{ unbilled_cents()|amount }}{% else %}–{% endif %}</p><small class="muted">excl. btw</small></article>
+  </div>
+</section>
+
+<section>
+  <div class="actions page-head">
+    <h2>Uren in {{ year }}</h2>
+    <nav class="date-nav" aria-label="Jaar kiezen">
+      <a href="/klanten/{{ c.id }}?jaar={{ year - 1 }}" class="nav-btn" title="Vorig jaar" aria-label="Vorig jaar"><svg class="icon"><use href="/static/icons.svg?v={{ l.version }}#prev"/></svg></a>
+      <a href="/klanten/{{ c.id }}" class="nav-today">dit jaar</a>
+      <a href="/klanten/{{ c.id }}?jaar={{ year + 1 }}" class="nav-btn" title="Volgend jaar" aria-label="Volgend jaar"><svg class="icon"><use href="/static/icons.svg?v={{ l.version }}#next"/></svg></a>
+    </nav>
+  </div>
+  <div class="grid totals">
+    <article><small class="muted">Totaal</small><p class="big">{{ year_minutes|duration }}</p><small class="muted">uur</small></article>
+    <article><small class="muted">Declarabel</small><p class="big">{{ year_billable_minutes|duration }}</p><small class="muted">uur</small></article>
+    <article><small class="muted">Niet declarabel</small><p class="big">{{ (year_minutes - year_billable_minutes)|duration }}</p><small class="muted">uur</small></article>
+    <article><small class="muted">Waarde</small><p class="big">{{ year_value_cents|amount }}</p><small class="muted">declarabele uren, excl. btw</small></article>
+  </div>
+  <article class="chart">
+    <h3>Uren per maand</h3>
+    {% if chart.is_empty() %}<p class="muted">Geen uren in {{ year }}.</p>{% else %}
+    <div class="legend"><span><i class="key bar-a"></i>Declarabel</span><span><i class="key bar-b"></i>Niet declarabel</span></div>
+    {{ chart|safe }}
+    {% endif %}
+    <p><a href="/klanten/{{ c.id }}/uren?periode={{ year }}">Alle uren in {{ year }} ›</a></p>
+  </article>
+</section>
+
+<section>
+  <h2>Gegevens</h2>
 <div class="grid">
   <article>
     <header>Contact</header>
@@ -23,92 +62,5 @@
     {% if c.notes.is_empty() %}<p class="muted">Geen notities.</p>{% else %}<p class="notes">{{ c.notes }}</p>{% endif %}
   </article>
 </div>
-
-<div class="grid totals">
-  <article><small class="muted">Uren {{ summary.year }}</small><p class="big">{{ summary.minutes_this_year|duration }}</p></article>
-  <article><small class="muted">Te factureren</small><p class="big">{{ summary.unbilled_minutes|duration }}</p><small>{{ summary.unbilled_cents|amount }} excl. btw</small></article>
-</div>
-
-<section>
-  <h2>Facturen</h2>
-  {% if invoices.is_empty() %}<p class="muted">Nog geen facturen.</p>{% else %}
-  {% let rows = invoices %}{% include "invoices/_rows.html" %}
-  {% endif %}
-</section>
-
-<section>
-  <h2>Documenten</h2>
-  {% if documents.is_empty() %}<p class="muted">Geen documenten gekoppeld.</p>{% else %}
-  <ul>{% for d in documents %}<li><a href="/documenten/{{ d.id }}">{{ d.doc_date|date }} · {{ d.kind_label() }}{% if !d.supplier_label().is_empty() %} · {{ d.supplier_label() }}{% endif %}</a> {{ d.description }}</li>{% endfor %}</ul>
-  {% endif %}
-</section>
-
-<p><a href="/klanten/{{ c.id }}/uren">Alle uren van {{ c.name }} ›</a></p>
-
-<section>
-  <div class="actions page-head">
-    <h2>Overige tarieven voor deze klant</h2>
-    {% if c.archived_at.is_none() %}<a href="/tarieven/nieuw?klant={{ c.id }}" role="button" class="secondary outline">Tarief toevoegen</a>{% endif %}
-  </div>
-  {% if tariffs.is_empty() %}<p class="muted">Geen km- of afwijkende tarieven voor deze klant.</p>{% else %}{% include "tariffs/_rows.html" %}{% endif %}
-</section>
-
-<section>
-  <h2>Projecten</h2>
-  {% if projects.is_empty() %}<p class="muted">Nog geen projecten.</p>{% else %}
-  <table>
-    <tbody>
-    {% for p in projects %}
-      <tr{% if p.archived_at.is_some() %} class="archived"{% endif %}>
-        <td>
-          {% if p.archived_at.is_none() %}
-          <form method="post" action="/projecten/{{ p.id }}" class="actions">
-            <input type="hidden" name="csrf_token" value="{{ l.csrf }}">
-            <input type="text" name="name" value="{{ p.name }}" aria-label="Projectnaam" required>
-            <button type="submit" class="secondary outline">Opslaan</button>
-          </form>
-          {% else %}{{ p.name }} <small>(gearchiveerd)</small>{% endif %}
-        </td>
-        <td>
-          {% if p.archived_at.is_none() %}
-          <form method="post" action="/projecten/{{ p.id }}/archiveren" class="inline-form" data-confirm="Project {{ p.name }} archiveren?">
-            <input type="hidden" name="csrf_token" value="{{ l.csrf }}">
-            <button type="submit" class="quiet">Archiveren</button>
-          </form>
-          {% else %}
-          <form method="post" action="/projecten/{{ p.id }}/terugzetten" class="inline-form">
-            <input type="hidden" name="csrf_token" value="{{ l.csrf }}">
-            <button type="submit" class="secondary outline">Terugzetten</button>
-          </form>
-          {% endif %}
-        </td>
-      </tr>
-    {% endfor %}
-    </tbody>
-  </table>
-  {% endif %}
-  {% if c.archived_at.is_none() %}
-  <form method="post" action="/klanten/{{ c.id }}/projecten" class="actions">
-    <input type="hidden" name="csrf_token" value="{{ l.csrf }}">
-    <input type="text" name="name" placeholder="Nieuw project" aria-label="Nieuw project" required>
-    <button type="submit">Project toevoegen</button>
-  </form>
-  {% endif %}
-</section>
-
-<hr>
-<section>
-  {% if c.archived_at.is_some() %}
-  <form method="post" action="/klanten/{{ c.id }}/terugzetten">
-    <input type="hidden" name="csrf_token" value="{{ l.csrf }}">
-    <button type="submit" class="secondary">Klant terugzetten</button>
-  </form>
-  {% else %}
-  <form method="post" action="/klanten/{{ c.id }}/archiveren" data-confirm="Weet je zeker dat je {{ c.name }} wilt archiveren?">
-    <input type="hidden" name="csrf_token" value="{{ l.csrf }}">
-    <button type="submit" class="quiet">Klant archiveren</button>
-  </form>
-  <small class="muted">Archiveren verbergt de klant; uren en facturen blijven bewaard.</small>
-  {% endif %}
 </section>
 {% endblock %}

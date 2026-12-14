@@ -9,4 +9,7 @@
 <nav class="rtabs" aria-label="Klant">
   <a href="/klanten/{{ c.id }}"{% if tab == "overzicht" %} aria-current="page"{% endif %}>Overzicht</a>
   <a href="/klanten/{{ c.id }}/uren"{% if tab == "uren" %} aria-current="page"{% endif %}>Uren</a>
+  <a href="/klanten/{{ c.id }}/ritten"{% if tab == "ritten" %} aria-current="page"{% endif %}>Ritten</a>
+  <a href="/klanten/{{ c.id }}/facturen"{% if tab == "facturen" %} aria-current="page"{% endif %}>Facturen</a>
+  <a href="/klanten/{{ c.id }}/tarieven"{% if tab == "tarieven" %} aria-current="page"{% endif %}>Tarieven &amp; projecten</a>
 </nav>

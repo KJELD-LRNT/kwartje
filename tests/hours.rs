@@ -576,7 +576,25 @@ async fn te_factureren_lists_only_billable_uninvoiced_hours() {
 
     // client page summary; its hours are on the Uren tab
     let page = x.app.get(&format!("/klanten/{}", x.client_b)).await;
-    assert!(page.body.contains("€ 142,50 excl. btw"));
+    assert!(
+        page.body.contains("<p class=\"big\">€ 142,50</p>"),
+        "{}",
+        page.body
+    );
+    assert!(page.body.contains("1:30 uur"), "open hours");
+    assert!(page.body.contains("Uren in 2"), "year overview");
+    let page = x
+        .app
+        .get(&format!("/klanten/{}?jaar=2026", x.client_b))
+        .await;
+    assert!(page.body.contains("Uren in 2026") && page.body.contains("<svg"));
+    assert!(page.body.contains("6:30"), "1:30 + 5:00 in 2026");
+    assert!(page.body.contains("€ 617,50"), "value of 6:30 × € 95");
+    let page = x
+        .app
+        .get(&format!("/klanten/{}?jaar=2025", x.client_b))
+        .await;
+    assert!(page.body.contains("Geen uren in 2025"));
     assert!(page.body.contains(&format!("/klanten/{}/uren", x.client_b)));
 
     // Klant › Uren: November, the archived entry is not there

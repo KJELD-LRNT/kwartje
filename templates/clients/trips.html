@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Ritten · {{ c.name }}{% endblock %}
+{% block content %}
+{% include "clients/_head.html" %}
+
+<div class="toolbar list-toolbar">
+  <div class="toolbar-filter">
+    {% include "_period_picker.html" %}
+  </div>
+  <div class="actions">
+    <a href="{{ csv_href }}" role="button" class="secondary outline">Exporteer CSV</a>
+  </div>
+</div>
+
+{% if rows.is_empty() %}
+<article class="empty-state">
+  <svg class="icon" aria-hidden="true"><use href="/static/icons.svg?v={{ l.version }}#car"/></svg>
+  <p><strong>Geen ritten voor {{ c.name }} in {{ pp.label }}.</strong></p>
+</article>
+{% else %}
+<div class="table-wrap">
+<table class="client-hours">
+  <thead><tr><th>Datum</th><th>Rit</th><th>Wie</th><th class="num">Doorbelast</th><th class="num">Km</th><th>Status</th><th></th></tr></thead>
+  <tbody>
+  {% for t in rows %}
+    <tr>
+      <td>{{ t.date|date }}</td>
+      <td><strong>{{ t.from_address }} → {{ t.to_address }}</strong>{% if !t.purpose.is_empty() %}<br><small class="muted">{{ t.purpose }}</small>{% endif %}<br><small class="muted">{{ t.vehicle_name }}{% if !t.plate.is_empty() %} · {{ t.plate }}{% endif %}</small></td>
+      <td>{{ t.user_name }}</td>
+      <td class="num">{% if t.price_cents.is_some() %}{{ t.amount_cents()|amount }}{% else %}<span class="muted" title="Niet doorbelast">–</span>{% endif %}</td>
+      <td class="num">{{ t.km }}</td>
+      <td>{% if t.invoice_line_id.is_some() %}<span class="status ok">gefactureerd</span>{% else if t.price_cents.is_some() %}<span class="status info">te factureren</span>{% else %}<span class="status draft">niet doorbelast</span>{% endif %}</td>
+      <td class="row-action">{% if t.invoice_line_id.is_none() %}<a href="/kilometers/{{ t.id }}">Wijzigen</a>{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+  <tfoot><tr><th colspan="3">Totaal {{ pp.label }}{% if charged_km != total_km %} <small class="muted">({{ charged_km }} km doorbelast)</small>{% endif %}</th><th class="num">{{ amount_cents|amount }}</th><th class="num">{{ total_km }}</th><th colspan="2"></th></tr></tfoot>
+</table>
+</div>
+{% endif %}
+{% endblock %}

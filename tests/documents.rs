@@ -356,7 +356,7 @@ async fn contracts_need_no_supplier_or_amounts_and_stay_out_of_btw() {
         "{}",
         btw.body
     );
-    // shown on the client's page
-    let page = app.get(&format!("/klanten/{client}")).await;
+    // shown on the client's Facturen tab
+    let page = app.get(&format!("/klanten/{client}/facturen")).await;
     assert!(page.body.contains("Bemiddelingsovereenkomst") || page.body.contains("Contract"));
 }
