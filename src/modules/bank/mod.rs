@@ -450,8 +450,8 @@ pub async fn count_to_match(pool: &SqlitePool, company_id: i64) -> AppResult<i64
     .await?)
 }
 
-/// Outgoing transactions between `from` and `to` without any document
-/// (not ignored, no active document link).
+/// Outgoing transactions between `from` and `to` without any document (not
+/// ignored, no active link). A refund is covered by its credit note.
 pub async fn count_without_document(
     pool: &SqlitePool,
     company_id: i64,
@@ -464,7 +464,7 @@ pub async fn count_without_document(
            WHERE t.company_id = ? AND t.amount_cents < 0 AND t.ignored_at IS NULL
              AND t.booking_date BETWEEN ? AND ?
              AND NOT EXISTS (SELECT 1 FROM bank_links l WHERE l.bank_transaction_id = t.id
-                             AND l.archived_at IS NULL AND l.document_id IS NOT NULL)"#,
+                             AND l.archived_at IS NULL)"#,
         company_id,
         f,
         t
