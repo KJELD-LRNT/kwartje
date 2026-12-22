@@ -569,7 +569,9 @@ async fn dashboard_shows_the_tracker() {
     assert!(page.contains("Banksaldo"));
     assert!(page.contains("€ 2.155,15"), "{page}");
     assert!(page.contains("op 31-01-2027"));
-    // The balance line: January only (no statements after it).
+    // The balance line: nothing in the year before the statement, and only
+    // January in its own year.
+    let page = x.app.get("/?jaar=2026").await.body;
     assert!(page.contains("Nog geen afschriften met saldo"));
     let page = x.app.get("/?jaar=2027").await.body;
     assert!(page.contains("Eind januari 2027: € 2.155,15"), "{page}");

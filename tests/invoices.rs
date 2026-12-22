@@ -514,11 +514,17 @@ async fn send_by_email_attaches_the_pdf_and_marks_sent() {
     };
     let mut x = fx_with(services).await;
     let a = x.draft(&[]).await;
-    x.issue(a, "2026-11-30").await;
+    // Dated today, so the invoice is not overdue whenever this test runs.
+    let today = kwartje::format::today();
+    x.issue(a, &kwartje::format::iso_date(today)).await;
+    let number = format!("AA-{}-0001", today.year());
+    let due = kwartje::format::date(today + time::Duration::days(14));
     let page = x.app.get(&format!("/facturen/{a}/versturen")).await;
     assert!(page.body.contains("penning@sportclub.example"));
-    assert!(page.body.contains("Factuur AA-2026-0001 van Alfa B.V."));
-    assert!(page.body.contains("uiterlijk 14-12-2026"));
+    assert!(page
+        .body
+        .contains(&format!("Factuur {number} van Alfa B.V.")));
+    assert!(page.body.contains(&format!("uiterlijk {due}")));
     // invalid address
     let r = x
         .app
@@ -534,7 +540,7 @@ async fn send_by_email_attaches_the_pdf_and_marks_sent() {
             &format!("/facturen/{a}/versturen"),
             &[
                 ("to", "penning@sportclub.example"),
-                ("subject", "Factuur AA-2026-0001"),
+                ("subject", &format!("Factuur {number}")),
                 ("body", "Beste,\r\n\r\nZie bijlage."),
             ],
         )
@@ -546,7 +552,7 @@ async fn send_by_email_attaches_the_pdf_and_marks_sent() {
     assert_eq!(sent[0].from_name, "Alfa B.V.");
     assert_eq!(sent[0].reply_to.as_deref(), Some("info@alfa.example"));
     let (name, bytes) = sent[0].attachment.as_ref().unwrap();
-    assert_eq!(name, "AA-2026-0001.pdf");
+    assert_eq!(*name, format!("{number}.pdf"));
     assert!(bytes.starts_with(b"%PDF"));
     let page = x.app.get(&format!("/facturen/{a}")).await;
     assert!(page
