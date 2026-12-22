@@ -320,6 +320,9 @@ struct Prepared {
     logo_name: Option<String>,
 }
 
+/// How far ahead an invoice may be dated.
+const MAX_DAYS_AHEAD: i64 = 31;
+
 async fn prepare(conn: &mut SqliteConnection, r: &IssueRequest<'_>) -> AppResult<Prepared> {
     let inv = model::get_draft(conn, r.company_id, r.invoice_id).await?;
     let company = companies::get(conn, r.company_id).await?;
@@ -330,6 +333,16 @@ async fn prepare(conn: &mut SqliteConnection, r: &IssueRequest<'_>) -> AppResult
         return Err(AppError::BadRequest(format!(
             "Deze factuur kan nog niet definitief worden. Ontbreekt: {}.",
             missing.join(", ")
+        )));
+    }
+    // The next invoice can't be dated earlier than this one, so a typo in the
+    // year would block invoicing until then.
+    let latest = format::today() + Duration::days(MAX_DAYS_AHEAD);
+    if r.issue_date > latest {
+        return Err(AppError::BadRequest(format!(
+            "De factuurdatum {} ligt te ver in de toekomst (uiterlijk {}).",
+            format::date(r.issue_date),
+            format::date(latest)
         )));
     }
     let issue_s = format::iso_date(r.issue_date);
@@ -626,7 +639,10 @@ pub async fn issue_submit(
     Path(id): Path<i64>,
     Form(f): Form<IssueForm>,
 ) -> AppResult<Response> {
-    let date = format::parse_date(&f.issue_date).unwrap_or_else(format::today);
+    let Some(date) = format::parse_date(&f.issue_date) else {
+        flash::error(&session, "Vul een geldige factuurdatum in (dd-mm-jjjj).").await?;
+        return Ok(redirect(&format!("/facturen/{id}")));
+    };
     let req = IssueRequest {
         company_id: company.id,
         invoice_id: id,

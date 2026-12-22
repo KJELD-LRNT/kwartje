@@ -822,6 +822,29 @@ async fn credit_note_takes_next_number_and_releases_entries() {
     assert_eq!(refund, -21_780);
 }
 
+#[tokio::test]
+async fn invoice_date_must_be_valid_and_not_far_ahead() {
+    let mut x = fx().await;
+    let a = x.draft(&[]).await;
+    let today = kwartje::format::today();
+    let far = kwartje::format::iso_date(today + time::Duration::days(32));
+    for (date, message) in [
+        (far.as_str(), "te ver in de toekomst"),
+        ("2062-12-22", "te ver in de toekomst"),
+        ("31-02-2026", "geldige factuurdatum"),
+        ("", "geldige factuurdatum"),
+    ] {
+        x.issue(a, date).await;
+        assert_eq!(x.number(a).await, None, "{date}");
+        let page = x.app.get(&format!("/facturen/{a}")).await;
+        assert!(page.body.contains(message), "{date}: {}", page.body);
+    }
+    // a little ahead is fine
+    let ahead = today + time::Duration::days(31);
+    x.issue(a, &kwartje::format::iso_date(ahead)).await;
+    assert_eq!(x.number(a).await, Some(format!("AA-{}-0001", ahead.year())));
+}
+
 /// Open amount of the company, as on the dashboard and the invoice list.
 async fn open_sum(x: &Fx) -> i64 {
     let s = kwartje::modules::invoices::list::summary_for(&x.app.pool, x.company).await;
