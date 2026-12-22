@@ -68,6 +68,14 @@ impl Fx {
         id
     }
 
+    async fn line_ids(&self, id: i64) -> Vec<i64> {
+        sqlx::query_scalar("SELECT id FROM recurring_lines WHERE recurring_id = ?")
+            .bind(id)
+            .fetch_all(&self.app.pool)
+            .await
+            .unwrap()
+    }
+
     async fn drafts(&self) -> Vec<(String, String, String, i64)> {
         sqlx::query_as("SELECT period_from, period_to, intro_text, total_cents FROM invoices WHERE recurring_id IS NOT NULL AND number IS NULL ORDER BY period_from")
             .fetch_all(&self.app.pool)
@@ -164,6 +172,40 @@ async fn catches_up_missed_periods_and_respects_end_date() {
         0
     );
     assert!(x.app.get("/terugkerend").await.body.contains("afgelopen"));
+}
+
+#[tokio::test]
+async fn template_without_lines_waits_until_it_has_some() {
+    let mut x = fx().await;
+    let id = x.template("month", "2026-11-01", "").await;
+    for line in x.line_ids(id).await {
+        x.app.get(&format!("/terugkerend/{id}")).await;
+        x.app
+            .post(&format!("/terugkerend/{id}/regels/{line}/verwijderen"), &[])
+            .await;
+    }
+    let made = generate_due(&x.app.pool, date!(2026 - 11 - 01)).await;
+    assert_eq!(made.unwrap(), 0);
+    assert!(x.drafts().await.is_empty());
+    let page = x.app.get(&format!("/terugkerend/{id}")).await.body;
+    assert!(page.contains("er worden geen concepten gemaakt"), "{page}");
+
+    // The period is not skipped.
+    x.app
+        .post(
+            &format!("/terugkerend/{id}/regels"),
+            &[
+                ("description", "Hosting"),
+                ("quantity", "1"),
+                ("unit", "stuk"),
+                ("price", "25"),
+                ("vat_bp", "2100"),
+            ],
+        )
+        .await;
+    let made = generate_due(&x.app.pool, date!(2026 - 11 - 02)).await;
+    assert_eq!(made.unwrap(), 1);
+    assert_eq!(x.drafts().await[0].0, "2026-11-01");
 }
 
 #[tokio::test]

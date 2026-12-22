@@ -22,7 +22,7 @@
         <input type="hidden" name="csrf_token" value="{{ l.csrf }}"><button type="submit" class="icon-btn" aria-label="Regel verwijderen">✕</button></form></td>
     </tr>
   {% else %}
-    <tr><td colspan="6" class="muted">Nog geen regels: de concepten worden dan leeg aangemaakt.</td></tr>
+    <tr><td colspan="6" class="muted">Nog geen regels: er worden geen concepten gemaakt tot je een regel toevoegt.</td></tr>
   {% endfor %}
   </tbody>
   <tfoot><tr><th colspan="4">Totaal excl. btw per periode</th><th class="num">{{ total_excl_cents|amount }}</th><th></th></tr></tfoot>

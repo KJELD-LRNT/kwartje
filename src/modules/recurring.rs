@@ -137,6 +137,7 @@ pub async fn lines(conn: &mut SqliteConnection, id: i64) -> AppResult<Vec<Recurr
 
 /// Create the drafts for every period that is due on `today`. Returns the
 /// number of drafts made. Safe to run any number of times.
+/// A template without lines waits: its period is made once it has lines.
 pub async fn generate_due(pool: &SqlitePool, today: Date) -> AppResult<usize> {
     let t = format::iso_date(today);
     let due = sqlx::query!(
@@ -145,6 +146,7 @@ pub async fn generate_due(pool: &SqlitePool, today: Date) -> AppResult<usize> {
            JOIN companies co ON co.id = r.company_id
            WHERE r.archived_at IS NULL AND c.archived_at IS NULL AND co.archived_at IS NULL
              AND r.next_date <= ? AND (r.end_date IS NULL OR r.next_date <= r.end_date)
+             AND EXISTS (SELECT 1 FROM recurring_lines l WHERE l.recurring_id = r.id)
            ORDER BY r.id"#,
         t
     )
