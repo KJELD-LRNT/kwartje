@@ -193,7 +193,7 @@ of recurring templates. Each is written to the audit log first.
 | Rule | Enforced by |
 |---|---|
 | Money is integer cents; half-up rounding per line, then sum | `money.rs` (unit-tested); no floats in money paths |
-| Tariff resolution task → project → client → company default → none | `tariff.rs` |
+| Tariff resolution task → client → company default → none | `tariff.rs` |
 | No tariff = not billable; € 0 tariff = billable at € 0 | `tariff.rs`, `link_entry` (only entries with a tariff), DB CHECK on billable entries needing a client |
 | Price/VAT snapshot on every entry | stored on `time_entries` / `mileage_entries` at save |
 | Hours rounded per entry to the company setting, then summed | `invoice.rs` |
