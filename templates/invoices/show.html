@@ -27,8 +27,10 @@
   <article>
     <header>Bedragen</header>
     <p>Totaal: <strong>{{ inv.total_cents|amount }}</strong><br>
-       Betaald: {{ paid_cents|amount }}<br>
-       Openstaand: <strong>{{ open_cents|amount }}</strong></p>
+       {% if let Some(c) = amounts.credited_cents %}Gecrediteerd: {{ (-c)|amount }}<br>
+       {% endif %}Betaald: {{ amounts.paid_cents|amount }}<br>
+       Openstaand: <strong>{{ amounts.open_cents()|amount }}</strong>{% if status == Status::Verrekend %}<br>
+       <small class="muted">Verrekend met de nog niet betaalde factuur; er hoeft niets te worden terugbetaald.</small>{% endif %}</p>
   </article>
 </div>
 
@@ -67,11 +69,11 @@
   {% if !bank_links.is_empty() %}
   <p class="muted">{% for k in bank_links %}Gekoppeld aan <a href="/bank/transacties/{{ k.bank_transaction_id }}">banktransactie van {{ k.booking_date|date }}</a> ({{ k.amount_cents|amount }}, {{ k.label }}){% if !loop.last %}<br>{% endif %}{% endfor %}</p>
   {% endif %}
-  {% if open_cents != 0 %}
+  {% if let Some(payable) = self.payable_cents() %}
   <form method="post" action="/facturen/{{ inv.id }}/betalingen" class="grid">
     <input type="hidden" name="csrf_token" value="{{ l.csrf }}">
     <label>Datum <input type="date" name="date" value="{{ today }}" required></label>
-    <label>Bedrag <input type="text" name="amount" value="{{ open_cents.abs()|decimal_amount }}" inputmode="decimal" required></label>
+    <label>Bedrag <input type="text" name="amount" value="{{ payable|decimal_amount }}" inputmode="decimal" required></label>
     <label>Wijze
       <select name="method">{% for (value, label) in methods %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select>
     </label>
@@ -96,7 +98,7 @@
   <p class="muted">Een definitieve factuur wordt niet gewijzigd. Klopt er iets niet, maak dan een creditfactuur (en daarna zo nodig een nieuwe factuur).</p>
   <form method="post" action="/facturen/{{ inv.id }}/crediteren" data-confirm="Creditfactuur maken voor {{ inv.title() }}?">
     <input type="hidden" name="csrf_token" value="{{ l.csrf }}">
-    <label><input type="checkbox" name="release_entries" value="1" checked> Uren en kilometers weer vrijgeven (komen terug onder Te factureren als de creditfactuur definitief is)</label>
+    <label><input type="checkbox" name="release_entries" value="1" checked> Uren en kilometers weer vrijgeven (alleen van de regels die volledig worden gecrediteerd; ze komen terug onder Te factureren als de creditfactuur definitief is)</label>
     <button type="submit" class="secondary outline">Creditfactuur maken</button>
   </form>
 </section>

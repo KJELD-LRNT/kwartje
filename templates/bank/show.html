@@ -69,7 +69,7 @@
   {% for o in suggested_invoices %}
   <article>
     <small class="muted">{% if o.total_cents < 0 %}Creditnota{% else %}Factuur{% endif %} {{ o.number }}</small>
-    <p>{{ o.client }}<br>open {{ o.open_cents|amount }} · {{ o.issue_date|date }}</p>
+    <p>{{ o.client }}<br>{{ o.amount_label() }} · {{ o.issue_date|date }}</p>
     <form method="post" action="/bank/transacties/{{ t.id }}/factuur">
       <input type="hidden" name="csrf_token" value="{{ l.csrf }}">
       <input type="hidden" name="invoice_id" value="{{ o.id }}">
@@ -96,14 +96,14 @@
   <article>
     <header>{% if t.is_incoming() %}Factuur{% else %}Creditnota (terugbetaling){% endif %}</header>
     {% if invoices.is_empty() && suggested_invoices.is_empty() %}
-    <p class="muted">Geen openstaande {% if t.is_incoming() %}facturen{% else %}creditnota's{% endif %}.</p>
+    <p class="muted">Geen passende {% if t.is_incoming() %}facturen{% else %}creditnota's{% endif %}.</p>
     {% else %}
     <form method="post" action="/bank/transacties/{{ t.id }}/factuur">
       <input type="hidden" name="csrf_token" value="{{ l.csrf }}">
       <label>Kies
         <select name="invoice_id" required>
-          {% for o in suggested_invoices %}<option value="{{ o.id }}">{{ o.number }} · {{ o.client }} · open {{ o.open_cents|amount }}</option>{% endfor %}
-          {% for o in invoices %}<option value="{{ o.id }}">{{ o.number }} · {{ o.client }} · open {{ o.open_cents|amount }}</option>{% endfor %}
+          {% for o in suggested_invoices %}<option value="{{ o.id }}">{{ o.number }} · {{ o.client }} · {{ o.amount_label() }}</option>{% endfor %}
+          {% for o in invoices %}<option value="{{ o.id }}">{{ o.number }} · {{ o.client }} · {{ o.amount_label() }}</option>{% endfor %}
         </select>
       </label>
       <label>Bedrag <input name="amount" inputmode="decimal" placeholder="leeg = openstaand bedrag"></label>

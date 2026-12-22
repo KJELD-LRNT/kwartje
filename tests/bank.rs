@@ -337,6 +337,90 @@ async fn link_attaches_to_a_manual_payment_and_split_payments_work() {
 }
 
 #[tokio::test]
+async fn invoice_marked_paid_by_hand_is_offered_and_not_paid_twice() {
+    let mut x = fx().await;
+    // Entered three weeks before the booking date.
+    sqlx::query(
+        "INSERT INTO payments (invoice_id, date, amount_cents, method, created_at, updated_at)
+         VALUES (?, '2026-12-22', 121000, 'bank', 't', 't')",
+    )
+    .bind(x.invoice)
+    .execute(&x.app.pool)
+    .await
+    .unwrap();
+    x.import("jan.xml", PLAIN).await;
+    let t = x.tx_id(121000).await;
+    let page = x.app.get(&format!("/bank/transacties/{t}")).await.body;
+    assert!(page.contains("Suggesties"), "{page}");
+    assert!(
+        page.contains("al als betaald geregistreerd: € 1.210,00"),
+        "{page}"
+    );
+    let inv = x.invoice.to_string();
+    x.app
+        .post(
+            &format!("/bank/transacties/{t}/factuur"),
+            &[("invoice_id", &inv)],
+        )
+        .await;
+    assert_eq!(x.paid(x.invoice).await, 121000, "no second payment");
+    let linked =
+        "SELECT COUNT(*) FROM bank_links WHERE archived_at IS NULL AND amount_cents = 121000";
+    assert_eq!(x.app.count(linked).await, 1);
+    let page = x.app.get(&format!("/facturen/{}", x.invoice)).await.body;
+    assert!(page.contains("banktransactie van 12-01-2027"));
+}
+
+#[tokio::test]
+async fn refund_linked_to_a_credit_note_needs_no_document() {
+    use time::macros::date;
+    let mut x = fx().await;
+    x.import("jan.xml", PLAIN).await;
+    let count = |pool: sqlx::SqlitePool, company: i64| async move {
+        let (from, to) = (date!(2027 - 01 - 01), date!(2027 - 03 - 31));
+        let n = kwartje::modules::bank::count_without_document(&pool, company, from, to).await;
+        n.unwrap()
+    };
+    let before = count(x.app.pool.clone(), x.company).await;
+    let credit: i64 = sqlx::query_scalar(
+        "INSERT INTO invoices (company_id, client_id, kind, number, issue_date, due_date, period_from,
+             period_to, subtotal_cents, vat_cents, total_cents, company_snapshot_json,
+             client_snapshot_json, credit_for_invoice_id, issued_at, created_at, updated_at)
+         VALUES (?, ?, 'credit', 'WS-2027-0002', '2027-01-03', '2027-01-17', '2026-12-01',
+             '2026-12-31', -4235, 0, -4235, '{}', '{}', ?, 't', 't', 't') RETURNING id",
+    )
+    .bind(x.company)
+    .bind(x.client)
+    .bind(x.invoice)
+    .fetch_one(&x.app.pool)
+    .await
+    .unwrap();
+    let out = x.tx_id(-4235).await;
+    // The invoice is unpaid: nothing to refund, so not a suggestion.
+    let page = x.app.get(&format!("/bank/transacties/{out}")).await.body;
+    assert!(page.contains("verrekend: € 42,35"), "{page}");
+    // Paid in full: the credit note is to be refunded.
+    let paid = x.tx_id(121000).await;
+    x.app.get(&format!("/bank/transacties/{paid}")).await;
+    x.app
+        .post(
+            &format!("/bank/transacties/{paid}/factuur"),
+            &[("invoice_id", &x.invoice.to_string()), ("amount", "1210")],
+        )
+        .await;
+    let page = x.app.get(&format!("/bank/transacties/{out}")).await.body;
+    assert!(page.contains("open € 42,35"), "{page}");
+    x.app
+        .post(
+            &format!("/bank/transacties/{out}/factuur"),
+            &[("invoice_id", &credit.to_string())],
+        )
+        .await;
+    assert_eq!(x.paid(credit).await, -4235);
+    assert_eq!(count(x.app.pool.clone(), x.company).await, before - 1);
+}
+
+#[tokio::test]
 async fn outgoing_needs_a_credit_note_and_archiving_the_payment_reopens() {
     let mut x = fx().await;
     x.import("jan.xml", PLAIN).await;
@@ -569,7 +653,9 @@ async fn dashboard_shows_the_tracker() {
     assert!(page.contains("Banksaldo"));
     assert!(page.contains("€ 2.155,15"), "{page}");
     assert!(page.contains("op 31-01-2027"));
-    // The balance line: January only (no statements after it).
+    // The balance line: nothing in the year before the statement, and only
+    // January in its own year.
+    let page = x.app.get("/?jaar=2026").await.body;
     assert!(page.contains("Nog geen afschriften met saldo"));
     let page = x.app.get("/?jaar=2027").await.body;
     assert!(page.contains("Eind januari 2027: € 2.155,15"), "{page}");

@@ -3,7 +3,7 @@
 use serde::Serialize;
 use sqlx::SqliteConnection;
 
-use crate::invoice::{self, Status, StatusInput};
+use crate::invoice::{self, Amounts, Status, StatusInput};
 use crate::money;
 use crate::web::{AppError, AppResult};
 use crate::{audit, db, format};
@@ -182,31 +182,47 @@ pub async fn paid_cents(conn: &mut SqliteConnection, invoice_id: i64) -> AppResu
     .await?)
 }
 
-/// Is there an issued credit note for this invoice?
-pub async fn is_credited(conn: &mut SqliteConnection, invoice_id: i64) -> AppResult<bool> {
-    let n: i64 = sqlx::query_scalar!(
-        r#"SELECT COUNT(*) AS "n!: i64" FROM invoices
+/// Total, paid, credited and to refund (see [`Amounts`]).
+pub async fn amounts_of(conn: &mut SqliteConnection, inv: &Invoice) -> AppResult<Amounts> {
+    let paid_cents = paid_cents(conn, inv.id).await?;
+    let credited_cents: Option<i64> = sqlx::query_scalar!(
+        r#"SELECT SUM(-total_cents) AS "c?: i64" FROM invoices
            WHERE credit_for_invoice_id = ? AND number IS NOT NULL"#,
-        invoice_id
+        inv.id
     )
-    .fetch_one(conn)
+    .fetch_one(&mut *conn)
     .await?;
-    Ok(n > 0)
+    let refund_due_cents = match inv.credit_for_invoice_id {
+        Some(o) => {
+            let original = get(conn, inv.company_id, o).await?;
+            let paid = self::paid_cents(conn, o).await?;
+            invoice::refund_due(inv.total_cents, original.total_cents, paid)
+        }
+        None => 0,
+    };
+    Ok(Amounts {
+        total_cents: inv.total_cents,
+        paid_cents,
+        credited_cents,
+        refund_due_cents,
+    })
 }
 
 pub async fn status_of(conn: &mut SqliteConnection, inv: &Invoice) -> AppResult<Status> {
-    let paid = paid_cents(conn, inv.id).await?;
-    let credited = is_credited(conn, inv.id).await?;
+    let amounts = amounts_of(conn, inv).await?;
+    Ok(status_with(inv, amounts))
+}
+
+/// The status when the amounts are already known.
+pub fn status_with(inv: &Invoice, amounts: Amounts) -> Status {
     let today = format::iso_date(format::today());
-    Ok(invoice::status(&StatusInput {
+    invoice::status(&StatusInput {
         issued: !inv.is_draft(),
         sent: inv.sent_at.is_some(),
-        total_cents: inv.total_cents,
-        paid_cents: paid,
+        amounts,
         due_date: inv.due_date.as_deref(),
         today: &today,
-        credited,
-    }))
+    })
 }
 
 /// Insert draft lines (and link their entries) at the end of the invoice.

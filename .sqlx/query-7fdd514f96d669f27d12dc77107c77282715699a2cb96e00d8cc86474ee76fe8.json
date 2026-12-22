@@ -1,0 +1,33 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT p.id AS \"id!\", ABS(p.amount_cents) AS \"amount!: i64\" FROM payments p\n           WHERE p.invoice_id = ? AND p.archived_at IS NULL\n             AND ABS(p.amount_cents) BETWEEN ? AND ?\n             AND ABS(julianday(p.date) - julianday(?)) <= ?\n             AND NOT EXISTS (SELECT 1 FROM bank_links l WHERE l.payment_id = p.id AND l.archived_at IS NULL)\n           ORDER BY ABS(p.amount_cents) DESC, ABS(julianday(p.date) - julianday(?)), p.id LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "payments",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "amount!: i64",
+        "ordinal": 1,
+        "type_info": "Null",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "7fdd514f96d669f27d12dc77107c77282715699a2cb96e00d8cc86474ee76fe8"
+}

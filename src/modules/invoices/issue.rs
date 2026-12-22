@@ -320,6 +320,9 @@ struct Prepared {
     logo_name: Option<String>,
 }
 
+/// How far ahead an invoice may be dated.
+const MAX_DAYS_AHEAD: i64 = 31;
+
 async fn prepare(conn: &mut SqliteConnection, r: &IssueRequest<'_>) -> AppResult<Prepared> {
     let inv = model::get_draft(conn, r.company_id, r.invoice_id).await?;
     let company = companies::get(conn, r.company_id).await?;
@@ -330,6 +333,16 @@ async fn prepare(conn: &mut SqliteConnection, r: &IssueRequest<'_>) -> AppResult
         return Err(AppError::BadRequest(format!(
             "Deze factuur kan nog niet definitief worden. Ontbreekt: {}.",
             missing.join(", ")
+        )));
+    }
+    // The next invoice can't be dated earlier than this one, so a typo in the
+    // year would block invoicing until then.
+    let latest = format::today() + Duration::days(MAX_DAYS_AHEAD);
+    if r.issue_date > latest {
+        return Err(AppError::BadRequest(format!(
+            "De factuurdatum {} ligt te ver in de toekomst (uiterlijk {}).",
+            format::date(r.issue_date),
+            format::date(latest)
         )));
     }
     let issue_s = format::iso_date(r.issue_date);
@@ -403,6 +416,26 @@ fn data_for(p: &Prepared, number: &str) -> String {
     .to_string()
 }
 
+/// Ids of the original's lines that come back in full on the credit note:
+/// the same line with the quantity negated. Each credit line counts once.
+fn credited_lines(original: &[Line], credit: &[Line]) -> Vec<i64> {
+    let mut left: Vec<&Line> = credit.iter().collect();
+    original
+        .iter()
+        .filter(|o| {
+            let hit = left.iter().position(|c| {
+                c.quantity_milli == -o.quantity_milli
+                    && c.unit_price_cents == o.unit_price_cents
+                    && c.vat_bp == o.vat_bp
+                    && c.unit == o.unit
+                    && c.description == o.description
+            });
+            hit.map(|i| left.remove(i)).is_some()
+        })
+        .map(|o| o.id)
+        .collect()
+}
+
 /// How often issuing re-renders when something changed while Typst ran.
 const ISSUE_ATTEMPTS: usize = 3;
 
@@ -447,6 +480,7 @@ pub async fn issue(
         }
         let Prepared {
             inv,
+            lines,
             totals,
             issue_s,
             due_s,
@@ -540,10 +574,29 @@ pub async fn issue(
             .await
             .map_err(|e| cleanup(AppError::Internal(e)))?;
 
-        // A credit note may give the original's hours and km back.
+        // A credit note may give the original's hours and km back: those of
+        // the lines it credits in full, so nothing can be billed twice.
         if inv.is_credit() && inv.release_entries {
             if let Some(orig) = inv.credit_for_invoice_id {
-                let (hours, km) = model::linked_entries(&mut tx, r.company_id, orig).await?;
+                let original = model::get(&mut tx, r.company_id, orig)
+                    .await
+                    .map_err(cleanup)?;
+                let (hours, km) = if totals.total_cents == -original.total_cents {
+                    model::linked_entries(&mut tx, r.company_id, orig)
+                        .await
+                        .map_err(cleanup)?
+                } else {
+                    let original_lines = model::lines(&mut tx, orig).await.map_err(cleanup)?;
+                    let (mut hours, mut km) = (Vec::new(), Vec::new());
+                    for line in credited_lines(&original_lines, &lines) {
+                        let (h, k) = model::entries_of_line(&mut tx, line)
+                            .await
+                            .map_err(cleanup)?;
+                        hours.extend(h);
+                        km.extend(k);
+                    }
+                    (hours, km)
+                };
                 for e in hours {
                     model::link_entry(&mut tx, "time_entries", r.company_id, e, None, Some(r.by))
                         .await
@@ -586,7 +639,10 @@ pub async fn issue_submit(
     Path(id): Path<i64>,
     Form(f): Form<IssueForm>,
 ) -> AppResult<Response> {
-    let date = format::parse_date(&f.issue_date).unwrap_or_else(format::today);
+    let Some(date) = format::parse_date(&f.issue_date) else {
+        flash::error(&session, "Vul een geldige factuurdatum in (dd-mm-jjjj).").await?;
+        return Ok(redirect(&format!("/facturen/{id}")));
+    };
     let req = IssueRequest {
         company_id: company.id,
         invoice_id: id,

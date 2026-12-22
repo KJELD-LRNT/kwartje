@@ -193,13 +193,14 @@ of recurring templates. Each is written to the audit log first.
 | Rule | Enforced by |
 |---|---|
 | Money is integer cents; half-up rounding per line, then sum | `money.rs` (unit-tested); no floats in money paths |
-| Tariff resolution task → project → client → company default → none | `tariff.rs` |
+| Tariff resolution task → client → company default → none | `tariff.rs` |
 | No tariff = not billable; € 0 tariff = billable at € 0 | `tariff.rs`, `link_entry` (only entries with a tariff), DB CHECK on billable entries needing a client |
 | Price/VAT snapshot on every entry | stored on `time_entries` / `mileage_entries` at save |
 | Hours rounded per entry to the company setting, then summed | `invoice.rs` |
 | Invoice numbers `PREFIX-YYYY-NNNN`, gapless, never reused | `invoice_sequences` in the issuing transaction; `UNIQUE (company_id, number)`; trigger forbids changing a number |
 | Issued invoices/quotes immutable | DB triggers on `invoices`, `invoice_lines`, `quotes`, `quote_lines` (only send/payment metadata may change) |
-| Corrections via credit notes | `invoices/credit.rs`; can release the linked hours/km |
+| Corrections via credit notes | `invoices/credit.rs`; can release the linked hours/km, only of lines credited in full |
+| Open amounts and refunds with credit notes | `Amounts` and `refund_due` in `invoice.rs` (unit-tested), used by every list, report and reminder |
 | Invoiced entries can't change | application code (`hours`, `trips`) and the `*_invoiced_locked` triggers (only releasing them is allowed) |
 | Business rows are never deleted | `*_no_delete` triggers (0012); drafts excepted |
 | Stored files never change | `documents_file_immutable` trigger: path (after upload), checksum, size, type, company |

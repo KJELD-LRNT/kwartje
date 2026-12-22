@@ -39,9 +39,9 @@ That is Kwartje:
 - **Hand over to your accountant.** Receipts and purchase invoices in one archive, a quarterly VAT overview, CSV exports of everything, and an optional read-only login for the accountant.
 
 Kwartje is **not bookkeeping software**. There is no ledger, no journal entries,
-no balance sheet or profit and loss account, and no bank import. Your accountant
-keeps the books. Kwartje makes sure everything they need is complete, consistent
-and easy to find.
+and no balance sheet or profit and loss account. Bank statements can be imported,
+but only to match them to invoices and receipts. Your accountant keeps the books.
+Kwartje makes sure everything they need is complete, consistent and easy to find.
 
 It runs as **a single binary with an SQLite database** on your own server, such
 as a small Proxmox LXC. Your client data never leaves your hands.
@@ -56,7 +56,7 @@ as a small Proxmox LXC. Your client data never leaves your hands.
 
 ### ⏱️ Hours
 - Day and week view with a tab per day and the hours per day
-- Tasks with tariffs, resolved from task → project → client → company default
+- Tasks with tariffs, resolved from task → client → company default
 - Book the same hours on several days at once
 - Billable and internal hours, a year overview per month
 - *Te factureren*: everything that is ready to bill, per client

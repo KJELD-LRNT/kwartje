@@ -123,7 +123,7 @@ async fn load(st: &AppState, company_id: i64, id: i64) -> AppResult<(Invoice, &'
     let level = next_level(&mut conn, &inv).await?.ok_or_else(|| {
         AppError::BadRequest("Voor deze factuur kan nu geen herinnering worden verstuurd (alleen bij een vervallen, verzonden factuur).".into())
     })?;
-    let open = inv.total_cents - model::paid_cents(&mut conn, inv.id).await?;
+    let open = model::amounts_of(&mut conn, &inv).await?.open_cents();
     Ok((inv, level, open))
 }
 

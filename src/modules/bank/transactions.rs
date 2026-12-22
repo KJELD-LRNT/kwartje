@@ -2,6 +2,8 @@
 //! link to an invoice (creates or reuses a payment), link to a document
 //! (existing or uploaded here), ignore with a reason, unlink.
 
+use std::collections::HashMap;
+
 use askama::Template;
 use askama_web::WebTemplate;
 use axum::extract::{Multipart, Path, Query, State};
@@ -9,15 +11,16 @@ use axum::response::Response;
 use axum::Form;
 use serde::{Deserialize, Serialize};
 use sqlx::{SqliteConnection, SqlitePool};
-use time::{Date, Duration};
+use time::Date;
 use tower_sessions::Session;
 
 use super::{Link, Tracker, Transaction, IGNORE_REASONS};
 use crate::bank::{self, Candidate};
 use crate::documents as docs;
+use crate::invoice::Amounts;
 use crate::modules::companies::CurrentCompany;
 use crate::modules::documents::{self as doc_store, MetaForm, StoreError};
-use crate::modules::invoices::model as invoices;
+use crate::modules::invoices::{list as invoice_list, model as invoices};
 use crate::web::error::redirect;
 use crate::web::filters;
 use crate::web::layout::{AuthUser, Layout, Page};
@@ -177,9 +180,23 @@ pub struct InvoiceOption {
     pub client_iban: String,
     pub issue_date: String,
     pub total_cents: i64,
-    /// Still to be paid, as a positive amount.
-    pub open_cents: i64,
+    pub settles: Settles,
+    /// The amount that goes with `settles` (positive).
+    pub cents: i64,
     pub score: u32,
+}
+
+impl InvoiceOption {
+    /// `open € 121,00`
+    pub fn amount_label(&self) -> String {
+        let what = match self.settles {
+            Settles::Open => "open",
+            Settles::Payment => "al als betaald geregistreerd:",
+            Settles::Credited if self.total_cents < 0 => "verrekend:",
+            Settles::Credited => "gecrediteerd:",
+        };
+        format!("{what} {}", format::amount(self.cents))
+    }
 }
 
 pub struct DocumentOption {
@@ -207,57 +224,134 @@ impl DocumentOption {
     }
 }
 
-/// Issued invoices with an open amount in the direction of the transaction:
-/// money in → invoices, money out → credit notes (refunds).
+/// What a transaction would settle on an invoice or credit note.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Settles {
+    /// The amount that is still open.
+    Open,
+    /// A payment already entered by hand: linking attaches to it.
+    Payment,
+    /// Nothing is owed any more because of a credit note, but the client may
+    /// have paid (or got the money back) all the same.
+    Credited,
+}
+
+/// What to link to and for how much (positive), if anything. `manual` is the
+/// payment found by [`manual_payment`].
+fn settles(a: &Amounts, manual: Option<i64>) -> Option<(Settles, i64)> {
+    let same_sign = |c: i64| c != 0 && c.signum() == a.total_cents.signum();
+    let rest = a.total_cents - a.paid_cents;
+    if same_sign(a.open_cents()) {
+        Some((Settles::Open, a.open_cents().abs()))
+    } else if let Some(cents) = manual {
+        Some((Settles::Payment, cents))
+    } else {
+        same_sign(rest).then_some((Settles::Credited, rest.abs()))
+    }
+}
+
+/// How far the date of a payment entered by hand may be from the booking date:
+/// tight while the invoice is still open (it may be another instalment), wide
+/// when it is fully paid.
+const MANUAL_DAYS_OPEN: i64 = 7;
+const MANUAL_DAYS_PAID: i64 = 31;
+
+/// Payment entered by hand on this invoice that this transaction may be: not
+/// linked to the bank yet, `days` or less from the booking date and between
+/// `min` and `max` (positive). The largest, then the nearest. (id, amount)
+async fn manual_payment(
+    conn: &mut SqliteConnection,
+    invoice_id: i64,
+    booking_date: &str,
+    days: i64,
+    min: i64,
+    max: i64,
+) -> AppResult<Option<(i64, i64)>> {
+    Ok(sqlx::query!(
+        r#"SELECT p.id AS "id!", ABS(p.amount_cents) AS "amount!: i64" FROM payments p
+           WHERE p.invoice_id = ? AND p.archived_at IS NULL
+             AND ABS(p.amount_cents) BETWEEN ? AND ?
+             AND ABS(julianday(p.date) - julianday(?)) <= ?
+             AND NOT EXISTS (SELECT 1 FROM bank_links l WHERE l.payment_id = p.id AND l.archived_at IS NULL)
+           ORDER BY ABS(p.amount_cents) DESC, ABS(julianday(p.date) - julianday(?)), p.id LIMIT 1"#,
+        invoice_id,
+        min,
+        max,
+        booking_date,
+        days,
+        booking_date
+    )
+    .fetch_optional(&mut *conn)
+    .await?
+    .map(|r| (r.id, r.amount)))
+}
+
+/// Issued invoices this transaction can settle, in its direction: money in →
+/// invoices, money out → credit notes (refunds).
 async fn invoice_options(pool: &SqlitePool, t: &Transaction) -> AppResult<Vec<InvoiceOption>> {
-    let rows = sqlx::query!(
-        r#"SELECT i.id AS "id!", i.number AS "number!", i.issue_date AS "issue_date!", i.total_cents,
-                  c.name AS client, c.iban AS client_iban,
-                  COALESCE((SELECT SUM(p.amount_cents) FROM payments p
-                            WHERE p.invoice_id = i.id AND p.archived_at IS NULL), 0) AS "paid!: i64"
-           FROM invoices i JOIN clients c ON c.id = i.client_id
-           WHERE i.company_id = ? AND i.number IS NOT NULL
-           ORDER BY i.issue_date DESC, i.id DESC"#,
+    let rows = invoice_list::rows(pool, t.company_id, None).await?;
+    let mut conn = pool.acquire().await?;
+    let ibans: HashMap<i64, String> = sqlx::query!(
+        r#"SELECT id AS "id!", iban FROM clients WHERE company_id = ? AND iban <> ''"#,
         t.company_id
     )
-    .fetch_all(pool)
-    .await?;
+    .fetch_all(&mut *conn)
+    .await?
+    .into_iter()
+    .map(|r| (r.id, r.iban))
+    .collect();
     let booking = format::parse_iso_date(&t.booking_date).unwrap_or_else(format::today);
-    let mut out: Vec<InvoiceOption> = rows
-        .into_iter()
-        .filter(|r| (r.total_cents > 0) == t.is_incoming())
-        .filter_map(|r| {
-            let open = (r.total_cents - r.paid).abs();
-            let same_sign = (r.total_cents - r.paid).signum() == r.total_cents.signum();
-            (open > 0 && same_sign).then(|| {
-                let date = format::parse_iso_date(&r.issue_date).unwrap_or(booking);
-                let score = bank::score(
-                    t.abs_cents(),
-                    booking,
-                    &t.description,
-                    &t.counterparty_name,
-                    &t.counterparty_iban,
-                    &Candidate {
-                        number: r.number.clone(),
-                        open_cents: open,
-                        date,
-                        name: r.client.clone(),
-                        iban: r.client_iban.clone(),
-                    },
-                );
-                InvoiceOption {
-                    id: r.id,
-                    number: r.number,
-                    client: r.client,
-                    client_iban: r.client_iban,
-                    issue_date: r.issue_date,
-                    total_cents: r.total_cents,
-                    open_cents: open,
-                    score,
-                }
-            })
-        })
-        .collect();
+    let mut out = Vec::new();
+    for r in rows {
+        let (Some(number), Some(issue_date)) = (r.number, r.issue_date) else {
+            continue;
+        };
+        if (r.total_cents > 0) != t.is_incoming() {
+            continue;
+        }
+        // Only a settled invoice needs the lookup.
+        let manual = if r.amounts.open_cents() == 0 && r.amounts.paid_cents != 0 {
+            let max = t.remaining_cents();
+            manual_payment(&mut conn, r.id, &t.booking_date, MANUAL_DAYS_PAID, 1, max)
+                .await?
+                .map(|(_, cents)| cents)
+        } else {
+            None
+        };
+        let Some((settles, cents)) = settles(&r.amounts, manual) else {
+            continue;
+        };
+        let client_iban = ibans.get(&r.client_id).cloned().unwrap_or_default();
+        let score = if settles == Settles::Credited {
+            0
+        } else {
+            bank::score(
+                t.abs_cents(),
+                booking,
+                &t.description,
+                &t.counterparty_name,
+                &t.counterparty_iban,
+                &Candidate {
+                    number: number.clone(),
+                    open_cents: cents,
+                    date: format::parse_iso_date(&issue_date).unwrap_or(booking),
+                    name: r.client_name.clone(),
+                    iban: client_iban.clone(),
+                },
+            )
+        };
+        out.push(InvoiceOption {
+            id: r.id,
+            number,
+            client: r.client_name,
+            client_iban,
+            issue_date,
+            total_cents: r.total_cents,
+            settles,
+            cents,
+            score,
+        });
+    }
     out.sort_by_key(|o| std::cmp::Reverse(o.score));
     Ok(out)
 }
@@ -604,35 +698,23 @@ pub async fn link_invoice(
             "Een ontvangst hoort bij een factuur, een uitgave bij een creditnota (terugbetaling).",
         ));
     }
-    let paid = invoices::paid_cents(&mut tx, inv.id).await?;
-    let open = (inv.total_cents - paid).abs();
-    let default = if open > 0 {
-        open.min(t.remaining_cents())
+    let amounts = invoices::amounts_of(&mut tx, &inv).await?;
+    let (date, remaining) = (t.booking_date.clone(), t.remaining_cents());
+    let days = if amounts.open_cents() == 0 {
+        MANUAL_DAYS_PAID
     } else {
-        t.remaining_cents()
+        MANUAL_DAYS_OPEN
     };
-    let amount = link_amount(&f.amount, default, t.remaining_cents())?;
+    let manual = manual_payment(&mut tx, inv.id, &date, days, 1, remaining)
+        .await?
+        .map(|(_, cents)| cents);
+    let default = settles(&amounts, manual).map_or(remaining, |(_, cents)| cents.min(remaining));
+    let amount = link_amount(&f.amount, default, remaining)?;
 
     // A payment entered by hand for the same amount around that date?
-    let date = t.booking_date.clone();
-    let lo =
-        format::iso_date(format::parse_iso_date(&date).expect("stored date") - Duration::days(7));
-    let hi =
-        format::iso_date(format::parse_iso_date(&date).expect("stored date") + Duration::days(7));
-    let existing = sqlx::query_scalar!(
-        r#"SELECT p.id AS "id!" FROM payments p
-           WHERE p.invoice_id = ? AND p.archived_at IS NULL AND ABS(p.amount_cents) = ?
-             AND p.date BETWEEN ? AND ?
-             AND NOT EXISTS (SELECT 1 FROM bank_links l WHERE l.payment_id = p.id AND l.archived_at IS NULL)
-           ORDER BY ABS(julianday(p.date) - julianday(?)), p.id LIMIT 1"#,
-        inv.id,
-        amount,
-        lo,
-        hi,
-        date
-    )
-    .fetch_optional(&mut *tx)
-    .await?;
+    let existing = manual_payment(&mut tx, inv.id, &date, days, amount, amount)
+        .await?
+        .map(|(id, _)| id);
     let (payment_id, created) = match existing {
         Some(p) => (p, false),
         None => {
