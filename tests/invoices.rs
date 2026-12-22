@@ -822,6 +822,151 @@ async fn credit_note_takes_next_number_and_releases_entries() {
     assert_eq!(refund, -21_780);
 }
 
+/// Open amount of the company, as on the dashboard and the invoice list.
+async fn open_sum(x: &Fx) -> i64 {
+    let s = kwartje::modules::invoices::list::summary_for(&x.app.pool, x.company).await;
+    s.expect("summary").open_cents
+}
+
+/// Draft credit note for `invoice`, releasing its entries.
+async fn credit(x: &mut Fx, invoice: i64) -> i64 {
+    x.app.get(&format!("/facturen/{invoice}")).await;
+    x.app
+        .post(
+            &format!("/facturen/{invoice}/crediteren"),
+            &[("release_entries", "1")],
+        )
+        .await;
+    x.app.last_id("invoices").await
+}
+
+async fn remove_line(x: &mut Fx, invoice: i64, description: &str) {
+    let line = x
+        .app
+        .count(&format!(
+            "SELECT id FROM invoice_lines WHERE invoice_id = {invoice} AND description = '{description}'"
+        ))
+        .await;
+    x.app.get(&format!("/facturen/{invoice}")).await;
+    x.app
+        .post(
+            &format!("/facturen/{invoice}/regels/{line}/verwijderen"),
+            &[],
+        )
+        .await;
+}
+
+async fn pay(x: &mut Fx, invoice: i64, amount: &str) -> String {
+    x.app.get(&format!("/facturen/{invoice}")).await;
+    let date = kwartje::format::iso_date(kwartje::format::today());
+    x.app
+        .post(
+            &format!("/facturen/{invoice}/betalingen"),
+            &[("date", &date), ("amount", amount), ("method", "bank")],
+        )
+        .await;
+    x.app.get(&format!("/facturen/{invoice}")).await.body
+}
+
+#[tokio::test]
+async fn full_credit_of_an_unpaid_invoice_leaves_nothing_open() {
+    let mut x = fx().await;
+    let a = x.draft(&[]).await;
+    x.issue(a, "2026-11-30").await;
+    assert_eq!(open_sum(&x).await, 21_780);
+    let c = credit(&mut x, a).await;
+    x.issue(c, "2026-11-30").await;
+    assert_eq!(open_sum(&x).await, 0);
+    assert_eq!(status_text(&mut x, a).await, "gecrediteerd");
+    assert_eq!(status_text(&mut x, c).await, "verrekend");
+}
+
+#[tokio::test]
+async fn full_credit_of_a_paid_invoice_is_to_be_refunded() {
+    let mut x = fx().await;
+    let a = x.draft(&[]).await;
+    x.issue(a, "2026-11-30").await;
+    pay(&mut x, a, "217,80").await;
+    let c = credit(&mut x, a).await;
+    x.issue(c, "2026-11-30").await;
+    assert_eq!(open_sum(&x).await, -21_780);
+    pay(&mut x, c, "217,80").await;
+    assert_eq!(open_sum(&x).await, 0);
+    assert_eq!(status_text(&mut x, c).await, "betaald");
+}
+
+#[tokio::test]
+async fn partial_credit_keeps_the_rest_open_and_its_hours_billed() {
+    let mut x = fx().await;
+    let a = x.draft(&[]).await;
+    x.app.get(&format!("/facturen/{a}")).await;
+    x.app
+        .post(
+            &format!("/facturen/{a}/regels"),
+            &[
+                ("description", "Extra"),
+                ("quantity", "1"),
+                ("unit", "stuk"),
+                ("price", "1000"),
+                ("vat_bp", "2100"),
+            ],
+        )
+        .await;
+    x.issue(a, "2026-11-30").await;
+    x.app.get(&format!("/facturen/{a}")).await;
+    x.app.post(&format!("/facturen/{a}/verzonden"), &[]).await;
+    assert_eq!(open_sum(&x).await, 142_780);
+
+    // Only the extra line is credited: € 1.210,00 incl. btw.
+    let c = credit(&mut x, a).await;
+    remove_line(&mut x, c, "Scouting").await;
+    remove_line(&mut x, c, "Kennismaking").await;
+    x.issue(c, "2026-11-30").await;
+    assert_eq!(open_sum(&x).await, 21_780);
+    assert_eq!(status_text(&mut x, a).await, "vervallen");
+    assert!(
+        x.entry_ids().await.is_empty(),
+        "hours of lines that are still billed stay locked"
+    );
+    // The reminder asks for what is left.
+    let page = x.app.get(&format!("/facturen/{a}/herinnering")).await;
+    assert!(
+        page.body.contains("openstaande bedrag van € 217,80"),
+        "{}",
+        page.body
+    );
+    let page = pay(&mut x, a, "217,80").await;
+    assert!(page.contains("geregistreerd"), "{page}");
+    assert_eq!(status_text(&mut x, a).await, "betaald");
+    assert_eq!(open_sum(&x).await, 0);
+}
+
+#[tokio::test]
+async fn partial_credit_releases_the_hours_of_credited_lines() {
+    let mut x = fx().await;
+    let a = x.draft(&[]).await;
+    x.app.get(&format!("/facturen/{a}")).await;
+    x.app
+        .post(
+            &format!("/facturen/{a}/regels"),
+            &[
+                ("description", "Extra"),
+                ("quantity", "1"),
+                ("unit", "stuk"),
+                ("price", "1000"),
+                ("vat_bp", "2100"),
+            ],
+        )
+        .await;
+    x.issue(a, "2026-11-30").await;
+    let c = credit(&mut x, a).await;
+    remove_line(&mut x, c, "Extra").await;
+    remove_line(&mut x, c, "Kennismaking").await;
+    x.issue(c, "2026-11-30").await;
+    assert_eq!(x.entry_ids().await.len(), 2, "the two Scouting entries");
+    assert_eq!(open_sum(&x).await, 121_000);
+}
+
 #[tokio::test]
 async fn overview_ageing_client_page_and_dashboard() {
     let mut x = fx().await;

@@ -116,20 +116,28 @@ pub async fn add(
         },
     )
     .await?;
-    let paid = model::paid_cents(&mut tx, id).await?;
+    let amounts = model::amounts_of(&mut tx, &inv).await?;
     tx.commit().await?;
+    let paid = amounts.paid_cents;
+    // What was to be paid: an invoice minus its credit notes.
+    let due = inv.total_cents - amounts.credited_cents.unwrap_or(0);
     let over = if inv.total_cents >= 0 {
-        paid > inv.total_cents
+        paid > due
     } else {
-        paid < inv.total_cents
+        paid < due
     };
     if over {
         flash::error(
             &session,
             &format!(
-                "Let op: er is {} betaald, meer dan het factuurbedrag van {}.",
+                "Let op: er is {} betaald, meer dan het {} van {}.",
                 format::amount(paid.abs()),
-                format::amount(inv.total_cents.abs())
+                if amounts.credited_cents.is_some() {
+                    "factuurbedrag na creditering"
+                } else {
+                    "factuurbedrag"
+                },
+                format::amount(due.abs())
             ),
         )
         .await?;

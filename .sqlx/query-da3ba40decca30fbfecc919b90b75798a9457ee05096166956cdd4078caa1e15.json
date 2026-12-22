@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT i.id AS \"id!\", i.number, i.kind, i.client_id, c.name AS client_name,\n                  i.issue_date, i.due_date, i.subtotal_cents, i.total_cents, i.sent_at,\n                  COALESCE((SELECT SUM(amount_cents) FROM payments p\n                            WHERE p.invoice_id = i.id AND p.archived_at IS NULL), 0) AS \"paid!: i64\",\n                  EXISTS (SELECT 1 FROM invoices cr WHERE cr.credit_for_invoice_id = i.id\n                          AND cr.number IS NOT NULL) AS \"credited!: bool\"\n           FROM invoices i JOIN clients c ON c.id = i.client_id\n           WHERE i.company_id = ? AND (? IS NULL OR i.client_id = ?)\n           ORDER BY i.number IS NOT NULL, i.issue_date DESC, i.number DESC, i.id DESC",
+  "query": "SELECT i.id AS \"id!\", i.number, i.kind, i.client_id, c.name AS client_name,\n                  i.issue_date, i.due_date, i.subtotal_cents, i.total_cents, i.sent_at,\n                  COALESCE((SELECT SUM(amount_cents) FROM payments p\n                            WHERE p.invoice_id = i.id AND p.archived_at IS NULL), 0) AS \"paid!: i64\",\n                  (SELECT SUM(-cr.total_cents) FROM invoices cr\n                   WHERE cr.credit_for_invoice_id = i.id AND cr.number IS NOT NULL) AS \"credited?: i64\",\n                  o.total_cents AS \"original_total?: i64\",\n                  COALESCE((SELECT SUM(amount_cents) FROM payments p\n                            WHERE p.invoice_id = o.id AND p.archived_at IS NULL), 0) AS \"original_paid!: i64\"\n           FROM invoices i JOIN clients c ON c.id = i.client_id\n           LEFT JOIN invoices o ON o.id = i.credit_for_invoice_id\n           WHERE i.company_id = ? AND (? IS NULL OR i.client_id = ?)\n           ORDER BY i.number IS NOT NULL, i.issue_date DESC, i.number DESC, i.id DESC",
   "describe": {
     "columns": [
       {
@@ -116,13 +116,30 @@
       {
         "name": "paid!: i64",
         "ordinal": 10,
-        "type_info": "Integer",
+        "type_info": "Null",
         "origin": "Expression"
       },
       {
-        "name": "credited!: bool",
+        "name": "credited?: i64",
         "ordinal": 11,
+        "type_info": "Null",
+        "origin": "Expression"
+      },
+      {
+        "name": "original_total?: i64",
+        "ordinal": 12,
         "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "invoices",
+            "name": "total_cents"
+          }
+        }
+      },
+      {
+        "name": "original_paid!: i64",
+        "ordinal": 13,
+        "type_info": "Null",
         "origin": "Expression"
       }
     ],
@@ -130,7 +147,7 @@
       "Right": 3
     },
     "nullable": [
-      false,
+      null,
       true,
       false,
       false,
@@ -140,9 +157,11 @@
       false,
       false,
       true,
+      null,
+      null,
       false,
-      false
+      null
     ]
   },
-  "hash": "aac4695a9784b82fed798ee08f39a5d2fc1ad589b0f75c8a2396a1b8f31a0b56"
+  "hash": "da3ba40decca30fbfecc919b90b75798a9457ee05096166956cdd4078caa1e15"
 }

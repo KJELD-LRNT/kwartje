@@ -336,6 +336,8 @@ pub enum Status {
     Betaald,
     Vervallen,
     Gecrediteerd,
+    /// A credit note settled with the unpaid invoice: nothing to refund.
+    Verrekend,
 }
 
 impl Status {
@@ -349,6 +351,7 @@ impl Status {
             Status::Betaald => "ok",
             Status::Vervallen => "bad",
             Status::Gecrediteerd => "",
+            Status::Verrekend => "",
         }
     }
     pub fn label(self) -> &'static str {
@@ -360,6 +363,7 @@ impl Status {
             Status::Betaald => "betaald",
             Status::Vervallen => "vervallen",
             Status::Gecrediteerd => "gecrediteerd",
+            Status::Verrekend => "verrekend",
         }
     }
 
@@ -372,27 +376,64 @@ impl Status {
     }
 }
 
+/// What is owed on an invoice or credit note, all incl. VAT.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Amounts {
+    /// Negative for a credit note.
+    pub total_cents: i64,
+    /// Negative for refunds on a credit note.
+    pub paid_cents: i64,
+    /// Invoice: the (positive) sum of its issued credit notes, if any.
+    pub credited_cents: Option<i64>,
+    /// Credit note: the part to give back, see [`refund_due`].
+    pub refund_due_cents: i64,
+}
+
+/// The part of a credit note that must be refunded: what the client paid on
+/// the original invoice beyond what is left of it after crediting. The rest of
+/// the credit note is settled with the unpaid part of that invoice.
+pub fn refund_due(credit_total_cents: i64, original_total_cents: i64, original_paid: i64) -> i64 {
+    let credit = -credit_total_cents;
+    (original_paid - (original_total_cents - credit)).clamp(0, credit.max(0))
+}
+
+impl Amounts {
+    /// Still to receive (positive) or to refund (negative).
+    pub fn open_cents(&self) -> i64 {
+        if self.total_cents < 0 {
+            return -(self.refund_due_cents + self.paid_cents).max(0);
+        }
+        match self.credited_cents {
+            // Anything paid too much is on the credit note.
+            Some(c) => (self.total_cents - c - self.paid_cents).max(0),
+            None => self.total_cents - self.paid_cents,
+        }
+    }
+}
+
 pub struct StatusInput<'a> {
     pub issued: bool,
     pub sent: bool,
-    pub total_cents: i64,
-    pub paid_cents: i64,
+    pub amounts: Amounts,
     pub due_date: Option<&'a str>,
     pub today: &'a str,
-    pub credited: bool,
 }
 
 pub fn status(s: &StatusInput<'_>) -> Status {
+    let a = &s.amounts;
     if !s.issued {
         return Status::Concept;
     }
-    if s.credited {
+    if a.credited_cents.is_some_and(|c| c >= a.total_cents) {
         return Status::Gecrediteerd;
     }
-    let fully_paid = if s.total_cents >= 0 {
-        s.paid_cents >= s.total_cents
+    if a.total_cents < 0 && a.refund_due_cents == 0 && a.paid_cents == 0 {
+        return Status::Verrekend;
+    }
+    let fully_paid = if a.total_cents >= 0 {
+        a.paid_cents >= a.total_cents - a.credited_cents.unwrap_or(0)
     } else {
-        s.paid_cents <= s.total_cents
+        a.open_cents() == 0
     };
     if fully_paid {
         return Status::Betaald;
@@ -401,7 +442,7 @@ pub fn status(s: &StatusInput<'_>) -> Status {
     if s.sent && overdue {
         return Status::Vervallen;
     }
-    if s.paid_cents != 0 {
+    if a.paid_cents != 0 {
         return Status::DeelsBetaald;
     }
     if s.sent {
@@ -607,76 +648,95 @@ mod tests {
 
     #[test]
     fn statuses() {
-        let base = StatusInput {
-            issued: true,
-            sent: false,
-            total_cents: 10_000,
-            paid_cents: 0,
-            due_date: Some("2026-11-20"),
-            today: "2026-11-10",
-            credited: false,
+        let amounts = |total_cents: i64, paid_cents: i64| Amounts {
+            total_cents,
+            paid_cents,
+            ..Amounts::default()
         };
+        let st = |sent: bool, today: &str, amounts: Amounts| {
+            status(&StatusInput {
+                issued: true,
+                sent,
+                amounts,
+                due_date: Some("2026-11-20"),
+                today,
+            })
+        };
+        let (before, after) = ("2026-11-10", "2026-11-21");
         assert_eq!(
             status(&StatusInput {
                 issued: false,
-                ..base
+                sent: false,
+                amounts: amounts(10_000, 0),
+                due_date: None,
+                today: before,
             }),
             Status::Concept
         );
-        assert_eq!(status(&base), Status::Definitief);
+        assert_eq!(st(false, before, amounts(10_000, 0)), Status::Definitief);
+        assert_eq!(st(true, before, amounts(10_000, 0)), Status::Verzonden);
         assert_eq!(
-            status(&StatusInput { sent: true, ..base }),
-            Status::Verzonden
-        );
-        assert_eq!(
-            status(&StatusInput {
-                sent: true,
-                paid_cents: 4000,
-                ..base
-            }),
+            st(true, before, amounts(10_000, 4000)),
             Status::DeelsBetaald
         );
-        assert_eq!(
-            status(&StatusInput {
-                sent: true,
-                paid_cents: 10_000,
-                ..base
-            }),
-            Status::Betaald
-        );
-        assert_eq!(
-            status(&StatusInput {
-                sent: true,
-                today: "2026-11-21",
-                ..base
-            }),
-            Status::Vervallen
-        );
-        assert_eq!(
-            status(&StatusInput {
-                sent: true,
-                today: "2026-11-21",
-                paid_cents: 10_000,
-                ..base
-            }),
-            Status::Betaald
-        );
-        assert_eq!(
-            status(&StatusInput {
-                credited: true,
-                ..base
-            }),
-            Status::Gecrediteerd
-        );
-        // credit note: negative total, refunded
-        assert_eq!(
-            status(&StatusInput {
-                total_cents: -500,
-                paid_cents: -500,
-                ..base
-            }),
-            Status::Betaald
-        );
+        assert_eq!(st(true, before, amounts(10_000, 10_000)), Status::Betaald);
+        assert_eq!(st(true, after, amounts(10_000, 0)), Status::Vervallen);
+        assert_eq!(st(true, after, amounts(10_000, 10_000)), Status::Betaald);
         assert!(Status::Vervallen.is_open() && !Status::Betaald.is_open());
+
+        // Fully credited; partly credited: the rest is still owed.
+        let credited = |c: i64, paid_cents: i64| Amounts {
+            credited_cents: Some(c),
+            ..amounts(10_000, paid_cents)
+        };
+        assert_eq!(st(true, after, credited(10_000, 0)), Status::Gecrediteerd);
+        assert_eq!(st(true, after, credited(4000, 0)), Status::Vervallen);
+        assert_eq!(st(true, after, credited(4000, 6000)), Status::Betaald);
+
+        // Credit note: to refund, refunded, or settled with the invoice.
+        let note = |refund_due_cents: i64, paid_cents: i64| Amounts {
+            refund_due_cents,
+            ..amounts(-500, paid_cents)
+        };
+        assert_eq!(st(false, before, note(500, 0)), Status::Definitief);
+        assert_eq!(st(false, before, note(500, -200)), Status::DeelsBetaald);
+        assert_eq!(st(false, before, note(500, -500)), Status::Betaald);
+        assert_eq!(st(true, after, note(0, 0)), Status::Verrekend);
+        assert!(!Status::Verrekend.is_open());
+    }
+
+    #[test]
+    fn open_amounts_with_credit_notes() {
+        // (paid on the invoice, credited, refunded) → (open invoice, open note)
+        let open = |paid: i64, credit: i64, refunded: i64| {
+            let invoice = Amounts {
+                total_cents: 10_000,
+                paid_cents: paid,
+                credited_cents: Some(credit),
+                refund_due_cents: 0,
+            };
+            let note = Amounts {
+                total_cents: -credit,
+                paid_cents: -refunded,
+                credited_cents: None,
+                refund_due_cents: refund_due(-credit, 10_000, paid),
+            };
+            (invoice.open_cents(), note.open_cents())
+        };
+        assert_eq!(open(0, 10_000, 0), (0, 0), "unpaid, fully credited");
+        assert_eq!(open(0, 4000, 0), (6000, 0), "unpaid, partly credited");
+        assert_eq!(open(10_000, 10_000, 0), (0, -10_000), "paid: refund all");
+        assert_eq!(open(10_000, 4000, 0), (0, -4000), "paid: refund the part");
+        assert_eq!(open(8000, 4000, 0), (0, -2000), "partly paid");
+        assert_eq!(open(8000, 4000, 500), (0, -1500), "partly refunded");
+        assert_eq!(open(8000, 4000, 2000), (0, 0), "refunded");
+        assert_eq!(open(0, 10_000, 10_000), (0, 0), "refund without payment");
+        // no credit note: paying too much stays visible
+        let a = Amounts {
+            total_cents: 10_000,
+            paid_cents: 12_000,
+            ..Amounts::default()
+        };
+        assert_eq!(a.open_cents(), -2000);
     }
 }

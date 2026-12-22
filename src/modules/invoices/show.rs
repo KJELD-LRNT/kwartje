@@ -5,7 +5,7 @@ use askama_web::WebTemplate;
 
 use super::issue::{ClientSnapshot, CompanySnapshot};
 use super::model::{self, Invoice, Line};
-use crate::invoice::Status;
+use crate::invoice::{Amounts, Status};
 use crate::money;
 use crate::web::filters;
 use crate::web::layout::Layout;
@@ -52,8 +52,7 @@ pub struct ShowPage {
     pub lines: Vec<Line>,
     pub totals: money::Totals,
     pub status: Status,
-    pub paid_cents: i64,
-    pub open_cents: i64,
+    pub amounts: Amounts,
     pub payments: Vec<PaymentRow>,
     pub reminders: Vec<ReminderRow>,
     pub next_reminder: Option<(&'static str, &'static str)>,
@@ -69,14 +68,24 @@ impl ShowPage {
     pub fn status_class(&self) -> &'static str {
         self.status.css()
     }
+    /// Prefilled in the payment form (`None`: no form). A credit note that is
+    /// settled with its invoice can still be refunded.
+    pub fn payable_cents(&self) -> Option<i64> {
+        let open = self.amounts.open_cents();
+        if open != 0 {
+            return Some(open.abs());
+        }
+        let rest = (self.amounts.total_cents - self.amounts.paid_cents).abs();
+        (self.status == Status::Verrekend && rest > 0).then_some(rest)
+    }
 }
 
 pub async fn page(st: &AppState, l: Layout, company_id: i64, inv: Invoice) -> AppResult<ShowPage> {
     let mut conn = st.pool.acquire().await?;
     let lines = model::lines(&mut conn, inv.id).await?;
     let totals = model::totals_of(&mut conn, inv.id).await?;
-    let status = model::status_of(&mut conn, &inv).await?;
-    let paid_cents = model::paid_cents(&mut conn, inv.id).await?;
+    let amounts = model::amounts_of(&mut conn, &inv).await?;
+    let status = model::status_with(&inv, amounts);
     let payments = sqlx::query!(
         r#"SELECT id AS "id!", date, amount_cents, method, note FROM payments
            WHERE invoice_id = ? AND archived_at IS NULL ORDER BY date, id"#,
@@ -155,10 +164,9 @@ pub async fn page(st: &AppState, l: Layout, company_id: i64, inv: Invoice) -> Ap
         company,
         client,
         lines,
-        open_cents: inv.total_cents - paid_cents,
         totals,
         status,
-        paid_cents,
+        amounts,
         payments,
         reminders,
         next_reminder,

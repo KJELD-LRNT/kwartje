@@ -8,7 +8,7 @@ use serde::Deserialize;
 use sqlx::SqlitePool;
 
 use crate::format;
-use crate::invoice::{self, Status, StatusInput};
+use crate::invoice::{self, Amounts, Status, StatusInput};
 use crate::modules::companies::CurrentCompany;
 use crate::web::filters;
 use crate::web::layout::{Layout, Page};
@@ -25,14 +25,14 @@ pub struct Row {
     /// Excl. btw.
     pub subtotal_cents: i64,
     pub total_cents: i64,
-    pub paid_cents: i64,
+    pub amounts: Amounts,
     pub status: Status,
 }
 
 impl Row {
     pub fn open_cents(&self) -> i64 {
         if self.status.is_open() {
-            self.total_cents - self.paid_cents
+            self.amounts.open_cents()
         } else {
             0
         }
@@ -71,9 +71,13 @@ pub async fn rows(
                   i.issue_date, i.due_date, i.subtotal_cents, i.total_cents, i.sent_at,
                   COALESCE((SELECT SUM(amount_cents) FROM payments p
                             WHERE p.invoice_id = i.id AND p.archived_at IS NULL), 0) AS "paid!: i64",
-                  EXISTS (SELECT 1 FROM invoices cr WHERE cr.credit_for_invoice_id = i.id
-                          AND cr.number IS NOT NULL) AS "credited!: bool"
+                  (SELECT SUM(-cr.total_cents) FROM invoices cr
+                   WHERE cr.credit_for_invoice_id = i.id AND cr.number IS NOT NULL) AS "credited?: i64",
+                  o.total_cents AS "original_total?: i64",
+                  COALESCE((SELECT SUM(amount_cents) FROM payments p
+                            WHERE p.invoice_id = o.id AND p.archived_at IS NULL), 0) AS "original_paid!: i64"
            FROM invoices i JOIN clients c ON c.id = i.client_id
+           LEFT JOIN invoices o ON o.id = i.credit_for_invoice_id
            WHERE i.company_id = ? AND (? IS NULL OR i.client_id = ?)
            ORDER BY i.number IS NOT NULL, i.issue_date DESC, i.number DESC, i.id DESC"#,
         company_id,
@@ -85,14 +89,20 @@ pub async fn rows(
     Ok(raw
         .into_iter()
         .map(|r| {
+            let amounts = Amounts {
+                total_cents: r.total_cents,
+                paid_cents: r.paid,
+                credited_cents: r.credited,
+                refund_due_cents: r.original_total.map_or(0, |total| {
+                    invoice::refund_due(r.total_cents, total, r.original_paid)
+                }),
+            };
             let status = invoice::status(&StatusInput {
                 issued: r.number.is_some(),
                 sent: r.sent_at.is_some(),
-                total_cents: r.total_cents,
-                paid_cents: r.paid,
+                amounts,
                 due_date: r.due_date.as_deref(),
                 today: &today,
-                credited: r.credited,
             });
             Row {
                 id: r.id,
@@ -104,7 +114,7 @@ pub async fn rows(
                 due_date: r.due_date,
                 subtotal_cents: r.subtotal_cents,
                 total_cents: r.total_cents,
-                paid_cents: r.paid,
+                amounts,
                 status,
             }
         })

@@ -88,7 +88,7 @@ Almost every table hangs off `companies`, so one install serves several companie
 | `bank_links` | company_id, bank_transaction_id, invoice_id?, document_id?, payment_id?, amount_cents, archived_at | Phase 7; exactly one of invoice / document; unlinking archives the link (and its payment) |
 | `bank_months` | company_id, month (`YYYY-MM`), delivered_at, delivered_by | Phase 7; month marked *aangeleverd* |
 
-Invoice status is derived: `concept` → `verzonden` → `deels betaald` / `betaald`; `vervallen` (overdue) = sent + past due date + not fully paid. Mistakes on an issued invoice are fixed with a credit note (`creditfactuur`), never by editing.
+Invoice status is derived: `concept` → `verzonden` → `deels betaald` / `betaald`; `vervallen` (overdue) = sent + past due date + not fully paid. Mistakes on an issued invoice are fixed with a credit note (`creditfactuur`), never by editing. A credit note lowers what is still open on its invoice: fully credited = `gecrediteerd`, partly credited = the rest stays open. Only what the client paid beyond that rest is to be refunded; a credit note with nothing to refund is `verrekend`.
 
 ## 4. Tasks and tariffs
 
